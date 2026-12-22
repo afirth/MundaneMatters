@@ -263,6 +263,53 @@ int main(int argc, char** argv)
 	}
 	Expect(!Gates("Где здесь таверна?").empty(), "a language without a file is still left to the classifier");
 
+	// ---- found in review ----
+	// Everyday English with words that German also has.
+	for (auto* line : { "You have a problem? I will take care of it.", "If there is a problem I will come back tomorrow.", "I drink, I will pay.",
+			 "A drink? I will not.", "Pass, I will not go.", "Let me pass or die.", "What was the problem, Holt?", "Is there a hole in the wall?",
+			 "Do not alter it, am I clear?", "The red one was mine.", "If he falls he will die.", "A blank page was all I found.", "The drum was loud, man.",
+			 "Herein lies a man who was brave.", "Nah, I will pass.", "Will the mist lift?", "Thou hast a gilt ring, was it a gift?", "The herd was fast.",
+			 "He dies at dawn, so will I.", "Was that a mistake or a problem?", "An elf was here, also a man.", "The cave is dank, it was a bad idea.",
+			 "Two hundred gold, or I will walk.", "I am an elf, not a man.", "My art will not die.", "Tell her I was in the hall.", "It will be warm in bed.",
+			 "The winter was hard, the land bare.", "I was hungry, so I ate.", "The boot was old, the hut also.", "Die, you bastard!", "No rest for the wicked.",
+			 "I made a wage as a guard, so what?", "What a day it was.", "Has the war come to this?", "Her hand was on the hilt.", "The first man in will die." }) {
+		Expect(Phrases::English(line) == line, std::format("English stays: \"{}\" -> \"{}\"", line, Phrases::English(line)));
+	}
+	// A "nicht" anywhere in it takes the promise back; asking isn't promising.
+	for (auto* line : { "Ich komme morgen nicht wieder.", "Ich gebe dir kein Gold.", "Ich bringe dir morgen keinen Met.", "Ich helfe dir nicht.", "Mach ich nicht.",
+			 "Ich verspreche es nicht.", "Nein, ich bringe ihn dir nicht.", "Ich zahle dir nichts.", "Ich werde dir das Gold nicht geben.", "Natürlich nicht.",
+			 "Bringe ich dir morgen Met?", "Ich bringe es dir nie.", "Das mache ich nicht." }) {
+		Expect(!Pledges::Commits(line) && !Pledges::StrongCommit(line) && !Pledges::Oath(line), std::format("no promise: \"{}\" ({})", line, Phrases::English(line)));
+	}
+	for (auto* line : { "Ich bringe dir morgen Met, keine Sorge.", "Ich bringe dir morgen Met und vergesse es nicht.", "Ich komme morgen wieder, nicht wahr?",
+			 "Ich verspreche, dass ich dich nicht verlasse.", "Nein, ich vergesse es nicht. Ich bringe dir den Met morgen.", "Warum nicht? Ich mache das." }) {
+		Expect(Pledges::Commits(line), std::format("still a promise: \"{}\" ({})", line, Phrases::English(line)));
+	}
+	Expect(Pledges::Unsure("Falls ich es schaffe, bringe ich dir Met."), "a promise with an if");
+	Expect(!Phrases::English("Nein, ich folge dir nicht.").contains("i'll follow"), "they won't follow");
+	All("threat", VanillaLines::Threatens, false, { "Sonst noch etwas?", "Sonst nichts?", "Wer sonst?", "Was brauchst du sonst?", "Ich nehme das Brot, sonst nichts.",
+		"Komm schnell, sonst wird die Suppe kalt.", "Ich schneide dir ein Stück Brot ab.", "Ich bringe dich um die Ecke zum Markt." });
+	All("threat", VanillaLines::Threatens, true, { "Gib mir das Gold, sonst setzt es was!", "Ich bringe dich um!", "Her damit, sonst bringe ich dich um!" });
+	All("rough", Pledges::IsRough, false, { "Sonst noch etwas?", "Wer sonst?", "Ich nehme das Brot, sonst nichts." });
+	// One thing isn't another because it ends alike.
+	Expect(score("sweet roll", "Troll Fat") == 0 && score("Sweet Roll", "Blank Scroll") == 0 && score("Met", "Iron Helmet") == 0 && score("Wert", "Eisenschwert") == 0 &&
+			   score("Wein", "Schwein") == 0 && score("Schwert", "Eisenschwert") > 0 && score("Suppe", "Kohlsuppe") > 0, "names that only end alike");
+	Expect(!Said("give_item", "Wein", "Was ist das für ein Haus?", "Ein altes Haus.", "", -1) && !Said("give_item", "Schwert", "Was ist das wert?", "Nicht viel.", "", -1), "never named");
+	// Amounts.
+	for (auto& [said, value] : std::initializer_list<std::pair<const char*, double>>{ { "einundzwanzig", 21 }, { "fünfunddreißig", 35 }, { "neunundneunzig", 99 }, { "hunderteins", 101 },
+			 { "hundertzwanzig", 120 }, { "dreihundertfünfzig", 350 }, { "tausendfünfhundert", 1500 }, { "fünftausend", 5000 }, { "zehntausend", 10000 }, { "ein hundert Gold", 100 },
+			 { "zwei hundert", 200 }, { "ein tausend Gold", 1000 }, { "ein paar hundert", 300 }, { "zwei Dutzend Pfeile", 24 }, { "ein Dutzend Äpfel", 12 }, { "1.500 Septime", 1500 },
+			 { "zweitausenddreihundertvierundfünfzig", 2354 }, { "hundert und zehn", 110 }, { "2 hundert", 200 }, { "anderthalb", 1.5 }, { "zweieinhalb", 2.5 }, { "drei Äpfel", 3 },
+			 { "ein Apfel", 1 }, { "ein halbes Dutzend", 6 }, { "Ich zahle dir acht Gold.", 8 }, { "Ich gebe dir elf Gold.", 11 } }) {
+		const auto got = JsonUtil::ParseNumber(said);
+		Expect(got && std::abs(*got - value) < 0.01, std::format("amount: {} is {} ({})", said, got.value_or(-1), Phrases::English(said)));
+	}
+	Expect(Pledges::StatesAmount("Ich zahle dir fünfunddreißig Gold.", 35) && Pledges::StatesAmount("Ich zahle dir 1.500 Gold.", 1500) && !Pledges::StatesAmount("Ich zahle dir zwei hundert Gold.", 300), "amounts said");
+	Expect(due("in achtundvierzig Stunden") == due("in 48 hours"), "in 48 hours");
+	All("stop", Services::IsStopWords, true, { "Du brauchst mir nicht mehr zu folgen.", "Ich brauche dich nicht mehr.", "Wir trennen uns hier.", "Ab hier gehe ich allein.",
+		"Warten Sie bitte hier.", "Bleiben Sie hier.", "Gehen Sie nach Hause." });
+	Expect(!Pledges::IsFarewell("Verschwinde nicht.") && !Services::Leaving("Verschwinde nicht."), "not a goodbye");
+	Expect(Trade::AsksPrice("Was gibst du mir für diese Felle?"), "what they'd pay");
 	// ---- what the player sees ----
 	std::string language = "GERMAN";  // as the game's own setting spells it
 	Shown::Follow([&] { return language; });

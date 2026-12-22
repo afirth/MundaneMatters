@@ -29,6 +29,12 @@ namespace MundaneMatters::Phrases
 			int rank = 0;         // the better match wins: more words, then exact ones, then longer
 		};
 
+		struct Number
+		{
+			double value = 0;
+			bool times = false;  // "hundert": multiplies what stands before it
+		};
+
 		struct Language
 		{
 			std::string name;
@@ -40,6 +46,13 @@ namespace MundaneMatters::Phrases
 			std::unordered_set<std::string> words;  // every word used in a phrase
 			std::vector<std::string> stems;         // and every "stem*"
 			std::vector<std::string> endings;       // what a noun's other forms end in ("en", "er"), longest first
+			std::unordered_set<std::string> compounds;  // nouns that other names end in ("suppe": "gemuesesuppe")
+			std::map<std::string, Number, std::greater<>> numbers;  // the parts number words are made of
+			std::string numberAnd;                                  // "und" in "fuenfunddreissig"
+			std::unordered_set<std::string> negations;  // "nicht", "kein": turn the promise around wherever they stand
+			std::unordered_set<std::string> breaks;     // "und", "aber": what comes next is said on its own
+			std::vector<std::pair<std::string, std::string>> negated;  // "i'll" -> "i won't", longest first
+			std::vector<std::pair<std::string, std::string>> asked;    // "i'll" -> "will i", in a question
 		};
 
 		std::vector<Language> g_languages;
@@ -131,6 +144,56 @@ namespace MundaneMatters::Phrases
 			return it != l.same.end() ? it->second : word;
 		}
 
+		constexpr double kArticle = 1.0;  // "ein": a number only before "hundert"
+
+		struct NumberParts
+		{
+			double total = 0, current = 0;
+			int parts = 0;
+			double last = 0;
+
+			// "zwei" 2; then "hundert" 200; then "fuenf" 205, "dreissig" 235; "tausend" times all that.
+			void Take(const Number& number)
+			{
+				const auto v = number.value;
+				if (number.times && v >= 1000) {
+					total += (current == 0 ? 1 : current) * v;
+					current = 0;
+				} else if (number.times) {
+					current = (current == 0 ? 1 : current) * v;
+				} else {
+					current += v;
+				}
+				last = v;
+				++parts;
+			}
+			double Value() const { return total + current; }
+		};
+
+		// "fuenfunddreissig", "zweihundert": the whole word made of number parts, or nothing taken.
+		bool TakeNumber(const Language& l, std::string_view word, NumberParts& into)
+		{
+			auto n = into;
+			while (!word.empty()) {
+				const auto it = std::ranges::find_if(l.numbers, [&](const auto& p) { return word.starts_with(p.first); });
+				if (it != l.numbers.end()) {
+					n.Take(it->second);
+					word.remove_prefix(it->first.size());
+				} else if (n.parts > into.parts && !l.numberAnd.empty() && word.starts_with(l.numberAnd) && word.size() > l.numberAnd.size()) {
+					word.remove_prefix(l.numberAnd.size());
+				} else {
+					return false;
+				}
+			}
+			into = n;
+			return true;
+		}
+
+		std::string Digits(double v)
+		{
+			return std::to_string(static_cast<long long>(v));
+		}
+
 		// ---- reading one line ----
 
 		class Reader
@@ -148,13 +211,25 @@ namespace MundaneMatters::Phrases
 					clear.push_back(!forms[i].empty() && !lang.shared.contains(tokens[i].word) && (tokens[i].letters || Known(i)));
 					known = known || (clear.back() && Known(i));
 				}
+				// What is said on its own: up to a comma, a stop or an "und".
+				for (std::size_t i = 0; i < tokens.size(); ++i) {
+					const bool cut = i > 0 && (lang.breaks.contains(tokens[i].word) || Between(i).find_first_of(",.!?;:*()\n\"") != std::string_view::npos);
+					clause.push_back(i == 0 ? 0 : clause.back() + (cut ? 1 : 0));
+				}
+				negated.resize(tokens.empty() ? 0 : clause.back() + 1);
+				questions.resize(negated.size());
+				for (std::size_t i = 0; i < tokens.size(); ++i) {
+					const auto stop = text.find_first_of(",.!?;:*()\n\"", tokens[i].end);
+					questions[clause[i]] = stop != std::string::npos && text[stop] == '?';
+				}
 			}
 
-			std::string Run() const
+			std::string Run()
 			{
 				if (!known) {
 					return text;  // nothing of this language in it
 				}
+				Range(0, tokens.size());  // finds the "nicht" that belong to no phrase
 				std::string out = text.substr(0, tokens.front().begin);
 				out += Range(0, tokens.size());
 				out += text.substr(tokens.back().end);
@@ -171,19 +246,90 @@ namespace MundaneMatters::Phrases
 
 			bool Known(std::size_t i) const
 			{
-				return lang.words.contains(forms[i]) || lang.skip.contains(tokens[i].word) ||
+				NumberParts n;
+				return lang.words.contains(forms[i]) || lang.skip.contains(tokens[i].word) || TakeNumber(lang, tokens[i].word, n) ||
 				       std::ranges::any_of(lang.stems, [&](const std::string& s) { return forms[i].starts_with(s); });
+			}
+
+			std::string_view Between(std::size_t i) const
+			{
+				return std::string_view(text).substr(tokens[i - 1].end, tokens[i].begin - tokens[i - 1].end);
 			}
 
 			// Nothing but blanks and commas between this word and the one before.
 			bool Joined(std::size_t i) const
 			{
-				for (auto at = tokens[i - 1].end; at < tokens[i].begin; ++at) {
-					if (std::string_view(".!?;:*()\n\"").find(text[at]) != std::string_view::npos) {
-						return false;
+				return Between(i).find_first_of(".!?;:*()\n\"") == std::string_view::npos;
+			}
+
+			// An amount from here on, in digits, and how many words it takes: "zwei hundert", "1.500", "drei Dutzend".
+			// A lone "ein" is no amount.
+			std::pair<std::string, std::size_t> Amount(std::size_t at, std::size_t to) const
+			{
+				auto digits = [&](std::size_t i) { return !tokens[i].word.empty() && std::ranges::all_of(tokens[i].word, [](unsigned char c) { return std::isdigit(c); }); };
+				if (digits(at)) {
+					std::string all = tokens[at].word;
+					auto next = at + 1;
+					while (all.size() <= 9 && next < to && digits(next) && tokens[next].word.size() == 3 && Between(next) == "." && tokens[at].word.size() <= 3) {
+						all += tokens[next++].word;
+					}
+					NumberParts n;
+					n.Take({ all.size() <= 9 ? std::stod(all) : 0 });
+					const bool times = next < to && Between(next) == " " && Times(next, n);
+					return times ? std::pair{ Digits(n.Value()), next + 1 - at } : next > at + 1 ? std::pair{ all, next - at } : std::pair{ std::string(), std::size_t{ 0 } };
+				}
+				NumberParts n;
+				const auto one = lang.numbers.find(forms[at]);
+				const bool article = one != lang.numbers.end() && one->second.value == 1;
+				if (article) {
+					n.Take({ kArticle });
+				} else if (!Times(at, n) && !TakeNumber(lang, tokens[at].word, n)) {
+					return { "", 0 };
+				}
+				auto next = at + 1;
+				for (; next < to && Between(next) == " "; ++next) {
+					if (Times(next, n)) {
+						continue;
+					}
+					// "hundert zwanzig", "hundert und zehn", but not "zwei drei".
+					const bool also = tokens[next].word == lang.numberAnd && next + 1 < to && Between(next + 1) == " ";
+					NumberParts more;
+					if (n.last < 100 || !TakeNumber(lang, tokens[next + (also ? 1 : 0)].word, more) || more.Value() >= n.last) {
+						break;
+					}
+					n.Take({ more.Value() });
+					next += also ? 1 : 0;
+				}
+				if ((article && next == at + 1) || (!clear[at] && next == at + 1 && !Beside(at))) {
+					return { "", 0 };
+				}
+				return { Digits(n.Value()), next - at };
+			}
+
+			// "hundert", "tausend", "dutzend" on its own: multiplies what came before.
+			bool Times(std::size_t i, NumberParts& n) const
+			{
+				const auto it = lang.numbers.find(tokens[i].word);
+				if (it == lang.numbers.end() || !it->second.times) {
+					return false;
+				}
+				n.Take(it->second);
+				return true;
+			}
+
+			// "i'll bring you mead" + "nicht" -> "i won't bring you mead"; "i'll bring" + "?" -> "will i bring".
+			std::string Turned(std::string english, std::size_t at) const
+			{
+				const auto& how = questions[clause[at]] ? lang.asked : lang.negated;
+				if (!questions[clause[at]] && !negated[clause[at]]) {
+					return english;
+				}
+				for (auto& [from, to] : how) {
+					if (english.starts_with(from) && (english.size() == from.size() || english[from.size()] == ' ')) {
+						return to + english.substr(from.size());
 					}
 				}
-				return true;
+				return english;
 			}
 
 			bool Match(const Phrase& p, std::size_t part, std::size_t at, std::size_t to, bool& sure, Hit& hit) const
@@ -263,7 +409,7 @@ namespace MundaneMatters::Phrases
 				return out;
 			}
 
-			std::string Range(std::size_t from, std::size_t to) const
+			std::string Range(std::size_t from, std::size_t to)
 			{
 				std::string out, between;
 				for (std::size_t at = from; at < to;) {
@@ -272,9 +418,16 @@ namespace MundaneMatters::Phrases
 					}
 					std::string put;
 					auto next = at + 1;
-					if (const auto hit = Best(at, to); hit.phrase) {
+					const auto hit = Best(at, to);
+					if (const auto [amount, words] = Amount(at, to); words > 0 && (!hit.phrase || hit.end <= at + words)) {
+						next = at + words;
+						put = amount;
+					} else if (hit.phrase) {
 						next = hit.end;
-						put = hit.phrase->english;
+						if (hit.phrase->parts.size() == 1 && lang.negations.contains(forms[at])) {
+							negated[clause[at]] = true;
+						}
+						put = Turned(hit.phrase->english, at);
 						if (const auto gap = put.find('_'); gap != std::string::npos) {
 							put.replace(gap, 1, Range(hit.gapFrom, hit.gapTo));
 						}
@@ -295,6 +448,9 @@ namespace MundaneMatters::Phrases
 			std::vector<Token> tokens;
 			std::vector<std::string> forms;
 			std::vector<bool> clear;
+			std::vector<std::size_t> clause;  // which one each word is in
+			std::vector<bool> negated;        // by clause: a "nicht" of its own in it
+			std::vector<bool> questions;      // by clause: ends in "?"
 			bool known = false;
 		};
 	}
@@ -345,8 +501,8 @@ namespace MundaneMatters::Phrases
 	bool SameNoun(const std::string& said, const std::string& name)
 	{
 		for (auto& l : g_languages) {
-			// "suppe" in "gemuesesuppe", "met" in "nordmet": only words the language file knows.
-			if (said.size() >= 3 && name.size() > said.size() && name.ends_with(said) && l.words.contains(said)) {
+			// "suppe" in "gemuesesuppe"; not "wein" in "schwein", so what comes before must be a word's length.
+			if (name.size() >= said.size() + 4 && name.ends_with(said) && l.compounds.contains(said)) {
 				return true;
 			}
 			// "aepfel" / "apfel", "brote" / "brot"
@@ -364,7 +520,8 @@ namespace MundaneMatters::Phrases
 				}
 				return w;
 			};
-			if (!l.endings.empty() && stem(said) == stem(name)) {
+			const auto known = [&](const std::string& w) { return l.words.contains(Form(l, w)); };
+			if ((known(said) || known(name)) && (Form(l, said) == Form(l, name) || stem(said) == stem(name))) {
 				return true;
 			}
 		}
@@ -427,6 +584,30 @@ namespace MundaneMatters::Phrases
 			}
 			if (j.contains("endings")) {
 				l.endings = j.at("endings").get<std::vector<std::string>>();
+			}
+			words("compounds", l.compounds);
+			if (j.contains("numbers")) {
+				l.numberAnd = Fold(j.at("numbers").value("and", ""));
+				for (auto [key, times] : { std::pair{ "parts", false }, std::pair{ "times", true } }) {
+					for (auto& [word, value] : j.at("numbers").at(key).items()) {
+						l.numbers[Fold(word)] = { value.get<double>(), times };
+					}
+				}
+			}
+			if (j.contains("negation")) {
+				const auto& n = j.at("negation");
+				for (auto& w : n.at("words")) {
+					l.negations.insert(Form(l, Fold(w.get<std::string>())));
+				}
+				for (auto& w : n.at("breaks")) {
+					l.breaks.insert(Fold(w.get<std::string>()));
+				}
+				for (auto [key, into] : { std::pair{ "becomes", &l.negated }, std::pair{ "asked", &l.asked } }) {
+					for (auto& [from, to] : n.at(key).items()) {
+						into->emplace_back(from, to.get<std::string>());
+					}
+					std::ranges::stable_sort(*into, [](const auto& a, const auto& b) { return a.first.size() > b.first.size(); });
+				}
 			}
 			// In groups, only to keep the file readable.
 			std::vector<std::pair<std::string, json>> phrases;

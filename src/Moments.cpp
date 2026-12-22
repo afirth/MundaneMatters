@@ -1575,7 +1575,7 @@ namespace MundaneMatters::Moments
 			StopVanillaSongs();
 			if (wantsPlay && !wantsSong) {
 				// A bard's scene brings its own instrument: the one asked for, theirs, or whatever suits.
-				const auto asked = JsonUtil::Lower(song);
+				const auto asked = JsonUtil::Lower(Phrases::English(song));
 				const auto inst = asked.find("flute") != std::string::npos ? std::string("Flute") : asked.find("lute") != std::string::npos ? std::string("Lute") :
 				                  asked.find("drum") != std::string::npos ? std::string("Drum") : instrument.empty() ? std::string("Instrumental") : instrument;
 				Papyrus::CallMethod(quest, "BardSongsScript", "PlaySong", nullptr, static_cast<RE::Actor*>(npc), RE::BSFixedString(inst), true);

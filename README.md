@@ -196,6 +196,9 @@ The AI model reads your lines as they are. The mod's own checks (is this a reque
 | `same` | Forms of a word that count as that word (`"dein": ["deine", "deinen"]`) |
 | `skip` | Little words that may stand anywhere (`"doch"`, `"mal"`) |
 | `shared` | Words that are also English (`"die"`, `"was"`). They only count next to a word that clearly isn't |
+| `negation` | `words` (`"nicht"`) that turn a promise around wherever they stand in the clause: `becomes` says how (`"i'll": "i won't"`), `breaks` are words that start a new clause, `asked` is for questions |
+| `numbers` | What number words are made of, so `"fünfunddreißig"` or `"zwei hundert"` needs no entry of its own |
+| `compounds` | Nouns that other names end in: `"suppe"` finds a `"Kohlsuppe"` |
 | `letters`, `endings` | How letters like `ä` may also be typed, and endings an item name can take |
 | `shown` | The mod's own texts: `"{} healed you": "{} hat Euch geheilt"`. `{}` is a name, item or amount; `{0}`, `{1}` when the order changes. What is missing stays in English |
 
