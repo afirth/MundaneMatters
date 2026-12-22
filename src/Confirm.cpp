@@ -641,7 +641,7 @@ namespace MundaneMatters::Confirm
 			{ "ticket", ticket },
 			{ "title", Text(offer.title) },
 			{ "npc", Text(offer.npc) },
-			{ "detail", Text(offer.detail) },
+			{ "detail", offer.verbatim ? offer.detail : Text(offer.detail) },
 			{ "price", offer.price },
 			{ "gold", offer.playerGold },
 			{ "seconds", offer.seconds },
@@ -659,7 +659,7 @@ namespace MundaneMatters::Confirm
 			data["words"][w] = Text(w);
 		}
 		for (auto& it : offer.pick) {
-			data["items"].push_back({ { "id", std::format("{:X}", it.id) }, { "name", Text(it.name) }, { "count", it.count },
+			data["items"].push_back({ { "id", std::format("{:X}", it.id) }, { "name", offer.rowsAreTexts ? Text(it.name) : it.name }, { "count", it.count },
 				{ "value", it.value }, { "equipped", it.equipped }, { "note", Text(it.note) } });
 		}
 		Pending shown;

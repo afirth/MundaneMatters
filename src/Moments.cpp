@@ -1019,6 +1019,7 @@ namespace MundaneMatters::Moments
 			offer.declineLabel = "Just sit";
 			offer.hint = "Pick how long, or Just sit (no time passes).";
 			offer.chosenText = "Time: ";
+			offer.rowsAreTexts = true;
 			offer.pick = { { 1, "Half an hour", 1, 0, false }, { 2, "An hour", 1, 0, false }, { 3, "Two hours", 1, 0, false }, { 4, "Four hours", 1, 0, false } };
 			Confirm::Ask(offer, [npcId](Confirm::Choice c) {
 				if (c != Confirm::Choice::kAccept || !g_sit || g_sit->npc != npcId) {

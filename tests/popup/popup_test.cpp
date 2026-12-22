@@ -191,10 +191,10 @@ int main()
 	Expect(a->last == Choice::kAccept && Confirm::LastPick() == std::pair<RE::FormID, std::int32_t>{ 0x1F, 3 }, "picker: item and amount");
 
 	Shown::Add("German", { { "Buy", "Kaufen" }, { "How many", "Wie viele" } });
-	Shown::Follow([] { return std::string("German"); });
+	Shown::Use("German");
 	a = Ask("Buy");
 	Expect(Open() && g_script.contains("\"title\":\"Kaufen\"") && g_script.contains("\"How many\":\"Wie viele\""), "in the game's language");
-	Shown::Follow(nullptr);
+	Shown::Use("");
 	PumpFor(30ms);
 	g_api.ReleaseUIMode(3);
 	PumpFor(50ms);

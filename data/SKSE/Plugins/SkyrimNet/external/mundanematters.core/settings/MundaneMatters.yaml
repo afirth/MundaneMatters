@@ -156,7 +156,7 @@ schema:
     - name: "Text Language"
       path: "text.language"
       type: "string"
-      description: "Language of the notices, the popups, the Promises Book and what your character says when you answer a popup. 'auto' follows the game's language; or a name: English, German. A language without a file in SKSE/Plugins/MundaneMatters/lang is shown in English. What you and the NPCs can say is not affected."
+      description: "Language of the notices, the popups, the Promises Book and what your character says when you answer a popup. 'auto' follows the game's language; or a name: English, German. A language without a file in SKSE/Plugins/MundaneMatters/lang is shown in English. What you and the NPCs can say is not affected. Takes effect when a save is loaded."
       defaultValue: "auto"
       category: "Tuning"
 

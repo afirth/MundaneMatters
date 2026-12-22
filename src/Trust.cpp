@@ -10,6 +10,7 @@
 #include "Rest.h"
 #include "Services.h"
 #include "SkyrimNetBridge.h"
+#include "Shown.h"
 
 namespace MundaneMatters::Trust
 {
@@ -143,12 +144,13 @@ namespace MundaneMatters::Trust
 				Keys::Revoke(id, false);
 				lost.push_back("their key");
 			}
-			std::string list;
+			std::string list, shown;
 			for (auto& s : lost) {
 				list += (list.empty() ? "" : ", ") + s;
+				shown += (shown.empty() ? "" : ", ") + Shown::Text(s);  // each on its own: the whole is no text of the file
 			}
 			const std::string name = Game::NameOf(npc);
-			Game::Notify(list.empty() ? std::format("{} no longer trusts you.", name) : std::format("{} no longer trusts you (lost: {}).", name, list));
+			Game::Notify(list.empty() ? std::format("{} no longer trusts you.", name) : std::format("{} no longer trusts you (lost: {}).", name, shown));
 			SkyrimNet::AddMemory(id,
 				level == Level::kAttacked ? std::format("{} attacked {}. {} will never forgive it.", PlayerName(), name, name)
 										  : std::format("{} {}. {} feels betrayed and won't do them favours until they make it up.", PlayerName(), reason, name),

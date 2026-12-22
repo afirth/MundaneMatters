@@ -920,6 +920,7 @@ namespace MundaneMatters::MoveIn
 		offer.declineLabel = "Never mind";
 		offer.hint = "Beds in this room.";
 		offer.chosenText = "Bed: ";
+		offer.rowsAreTexts = true;
 		const auto here = player->GetPosition();
 		cell->ForEachReference([&](RE::TESObjectREFR* r) {
 			if (!IsBed(r) || !allowed(r, nullptr) || offer.pick.size() >= 12) {

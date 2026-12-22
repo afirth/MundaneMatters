@@ -1136,6 +1136,7 @@ namespace MundaneMatters::Pledges
 		offer.declineLabel = "Close";
 		offer.hint = "Click a promise, then Break or Dissolve.";
 		offer.chosenText = "Chosen: ";
+		offer.rowsAreTexts = true;
 		const float now = Game::Hours();
 		{
 			std::scoped_lock l(g_lock);
@@ -1225,6 +1226,10 @@ namespace MundaneMatters::Pledges
 		auto cap = [](std::string s) {
 			if (!s.empty()) {
 				s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
+			}
+			// "ü" is two bytes; its capital is 0x20 below, as in ASCII.
+			if (s.size() > 1 && s[0] == '\xC3' && static_cast<unsigned char>(s[1]) >= 0xA0 && static_cast<unsigned char>(s[1]) != 0xB7 && static_cast<unsigned char>(s[1]) != 0xBF) {
+				s[1] = static_cast<char>(static_cast<unsigned char>(s[1]) - 0x20);
 			}
 			return s;
 		};

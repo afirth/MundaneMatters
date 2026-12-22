@@ -1,6 +1,5 @@
 #pragma once
 
-#include <functional>
 #include <map>
 #include <string>
 
@@ -9,15 +8,16 @@
 // (see Phrases.h): "{} gave you {}." -> "{} hat Euch {} gegeben.". What fills the {} is looked up the same
 // way, names stay. A text that isn't in the file is shown in English.
 //
-// Never for what the AI, its memories or the log get: those stay English.
+// Not for the AI's instructions, its memories or the log: those stay English. (A line spoken for the player is
+// said in this language, so the AI hears that one, like anything the player types.)
 namespace MundaneMatters::Shown
 {
 	// Adds a language's texts, English -> its own. In the translation {} takes the next piece, {0}, {1} a
 	// certain one.
 	void Add(const std::string& language, const std::map<std::string, std::string>& texts);
 
-	// Asked before a text is shown: the language wanted ("German"). Unknown or empty: English.
-	void Follow(std::function<std::string()> language);
+	// The language to show from now on ("German"). Unknown or empty: English.
+	void Use(const std::string& language);
 
 	std::string Text(const std::string& english);
 }

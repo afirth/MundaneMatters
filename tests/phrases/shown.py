@@ -18,9 +18,13 @@ BUILT = {
     "Leads you to ": ["Leads you to {}"], "Shows you ": ["Shows you {}"],
     "Yes, lead the way to ": ["Yes, lead the way to {}."], "Please, take me to ": ["Please, take me to {}."],
     "Say this? (": ["Say this? ({})"],
+    " Their work, shop or a quest they're part of may stop while they live with you.":
+        ["Where will {} live? Their work, shop or a quest they're part of may stop while they live with you."],
+    "Bed": ["Bed upstairs", "Bed downstairs", "Bed on this floor"],
+    "Double bed": ["Double bed upstairs", "Double bed downstairs", "Double bed on this floor"],
 }
 # The self-test is for the developer.
-SKIP = {"", " ", ".", ")", ": ", ", ", ", with you", "{}: {}", "{} {}", "{} gold", "\\\"", "half an", "s", " (equipped)", "again", "at ", "share", "player_floor", "packed", "Mundane Matters {}"}
+SKIP = {"upstairs", "downstairs", "on this floor", "", " ", ".", ")", ": ", ", ", ", with you", "{}: {}", "{} {}", "{} gold", "\\\"", "half an", "s", " (equipped)", "again", "at ", "share", "player_floor", "packed", "Mundane Matters {}"}
 
 
 def call(text, start):
@@ -64,11 +68,22 @@ for file in sorted((root / "src").glob("*.cpp")):
     for m in re.finditer(r"\boffer\.(?:title|npc|detail|hint|acceptLabel|declineLabel|altLabel|chosenText) =\s*([^;]*);", text):
         for s in strings(m.group(1)):
             found.setdefault(s, where(m.start()))
+    # Put together from variables first.
+    for m in re.finditer(r"\b(?:s\.where|p\.what|p\.name|label|note|why|detail|std::string where) \+?=\s*([^;]*);|\blost\.push_back(\([^;]*);|\bDecline\(npc,([^;]*);", text):
+        code = m.group(1) or m.group(2) or m.group(3)
+        if m.group(3):
+            code = code[code.rindex(","):] if "?" not in code else code[code.rindex("inn.empty()"):]
+        for s in strings(code):
+            found.setdefault(s, where(m.start()))
 for name, functions in {"Pledges": ["WhatOf", "DueText"], "Loans": ["Span"], "Rest": ["RelationName"], "Promises": ["Describe"], "Ledger": ["TheirPromises"]}.items():
     text = (root / "src" / f"{name}.cpp").read_text(encoding="utf-8")
     for f in functions:
         for s in strings("\n".join(re.findall(r"(?:return|note =|what =|push_back|\?|:)[^;]*;", body(text, f)))):
             found.setdefault(s, f"{name}.cpp {f}")
+
+# Found beside the texts, but only for the AI, the log or a comparison.
+INTERNAL = {"bench", "stool", "friend", "what", "...", "more", "player woke", "the player never slept", "the player left", "no home", "too far", " or ", ",", "place",
+            "{}For {}'s own: {}. Has {} gold to spend.", " - the NPC's home is right here, so \\\"let's go inside\\\" means it"}
 
 missing = 0
 for path in sorted((root / "data/SKSE/Plugins/MundaneMatters/lang").glob("*.json")):
@@ -77,7 +92,7 @@ for path in sorted((root / "data/SKSE/Plugins/MundaneMatters/lang").glob("*.json
         continue
     keys = {k.replace("\n", "\\n").replace('"', '\\"') for k in shown}
     for s, at in found.items():
-        if s in SKIP or "self-test" in s or s == ", {} unreached":
+        if s in SKIP or s in INTERNAL or "{player}" in s or "self-test" in s or s == ", {} unreached":
             continue
         for want in BUILT.get(s, [s]):
             if want not in keys:

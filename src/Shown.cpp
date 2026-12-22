@@ -1,6 +1,7 @@
 #include "Shown.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <optional>
 #include <unordered_map>
@@ -24,7 +25,7 @@ namespace MundaneMatters::Shown
 		};
 
 		std::unordered_map<std::string, Language> g_languages;  // by lower-case name; filled at start, read-only after
-		std::function<std::string()> g_wanted;
+		std::atomic<const Language*> g_shown{ nullptr };  // null: English
 
 		std::string Lower(std::string s)
 		{
@@ -54,7 +55,13 @@ namespace MundaneMatters::Shown
 			std::size_t at = p.parts.front().size();
 			for (std::size_t i = 1; i < p.parts.size(); ++i) {
 				const bool end = i + 1 == p.parts.size();
-				const auto next = end ? text.size() - (std::min)(last.size(), text.size()) : text.find(p.parts[i], at + 1);
+				const auto& part = p.parts[i];
+				auto next = end ? text.size() - (std::min)(last.size(), text.size()) : text.find(part, at + 1);
+				// What comes last is a person, a time or a remark; what stands before it may hold the same words:
+				// "Key to Breezehome" to Lydia, "Amulet (old)" (by tomorrow), "Dragonsreach, Whiterun", tomorrow.
+				if (i + 2 == p.parts.size() && next != std::string::npos && (part == " to " || part == " (" || part == ", ") && text.size() > last.size()) {
+					next = (std::max)(next, text.rfind(part, text.size() - last.size() - 1 - part.size()));
+				}
 				if (next == std::string::npos || next <= at) {
 					return std::nullopt;
 				}
@@ -121,17 +128,15 @@ namespace MundaneMatters::Shown
 		std::ranges::stable_sort(l.patterns, [](const Pattern& a, const Pattern& b) { return a.letters > b.letters; });
 	}
 
-	void Follow(std::function<std::string()> language)
+	void Use(const std::string& language)
 	{
-		g_wanted = std::move(language);
+		const auto it = g_languages.find(Lower(language));
+		g_shown = it == g_languages.end() ? nullptr : &it->second;
 	}
 
 	std::string Text(const std::string& english)
 	{
-		if (g_languages.empty() || !g_wanted || english.empty()) {
-			return english;
-		}
-		const auto it = g_languages.find(Lower(g_wanted()));
-		return it == g_languages.end() ? english : In(it->second, english, 0);
+		const auto* language = g_shown.load();
+		return language ? In(*language, english, 0) : english;
 	}
 }
