@@ -48,6 +48,8 @@ namespace MundaneMatters::Phrases
 			std::map<std::string, Number, std::greater<>> numbers;  // the parts number words are made of
 			std::string numberAnd;                                  // "und" in "fuenfunddreissig"
 			std::unordered_set<std::string> negations;  // "nicht", "kein": turn the promise around wherever they stand
+			std::unordered_set<std::string> affirms;    // phrases (their English) with one in it that say yes: "no problem"
+			std::unordered_set<std::string> instead;    // "sondern": what stood before it wasn't a no
 			std::unordered_set<std::string> breaks;     // "und", "aber": what comes next is said on its own
 			std::vector<std::pair<std::string, std::string>> negated;  // "i'll" -> "i won't", longest first
 			std::vector<std::pair<std::string, std::string>> asked;    // "i'll" -> "will i", in a question
@@ -189,7 +191,7 @@ namespace MundaneMatters::Phrases
 
 		std::string Digits(double v)
 		{
-			return std::to_string(static_cast<long long>(v));
+			return std::to_string(static_cast<long long>((std::min)(v, 999999999.0)));
 		}
 
 		// ---- reading one line ----
@@ -218,7 +220,8 @@ namespace MundaneMatters::Phrases
 				questions.resize(negated.size());
 				for (std::size_t i = 0; i < tokens.size(); ++i) {
 					const auto stop = text.find_first_of(",.!?;:*()\n\"", tokens[i].end);
-					questions[clause[i]] = stop != std::string::npos && text[stop] == '?';
+					const bool last = i + 1 == tokens.size() || clause[i + 1] != clause[i];
+					questions[clause[i]] = last && stop != std::string::npos && text[stop] == '?' && (i + 1 == tokens.size() || stop < tokens[i + 1].begin);
 				}
 			}
 
@@ -227,7 +230,13 @@ namespace MundaneMatters::Phrases
 				if (!known) {
 					return text;  // nothing of this language in it
 				}
-				Range(0, tokens.size());  // finds the "nicht" that belong to no phrase
+				Range(0, tokens.size());  // finds the "nicht"
+				for (std::size_t i = 1; i < tokens.size(); ++i) {
+					if (clause[i] != clause[i - 1] && lang.instead.contains(tokens[i].word)) {
+						negated[clause[i - 1]] = false;  // "not fifty but a hundred"
+					}
+				}
+				settled = true;
 				std::string out = text.substr(0, tokens.front().begin);
 				out += Range(0, tokens.size());
 				out += text.substr(tokens.back().end);
@@ -313,6 +322,11 @@ namespace MundaneMatters::Phrases
 				}
 				n.Take(it->second);
 				return true;
+			}
+
+			bool HasNegation(const Phrase& p) const
+			{
+				return std::ranges::any_of(p.parts, [&](const Part& w) { return w.kind == Part::kWord && lang.negations.contains(w.text); });
 			}
 
 			// "i'll bring you mead" + "nicht" -> "i won't bring you mead"; "i'll bring" + "?" -> "will i bring".
@@ -422,10 +436,12 @@ namespace MundaneMatters::Phrases
 						put = amount;
 					} else if (hit.phrase) {
 						next = hit.end;
-						if (hit.phrase->parts.size() == 1 && lang.negations.contains(forms[at])) {
+						const bool own = HasNegation(*hit.phrase);
+						if (!settled && own && !lang.affirms.contains(hit.phrase->english)) {
 							negated[clause[at]] = true;
 						}
-						put = Turned(hit.phrase->english, at);
+						// A phrase with the "nicht" in it says what it means already.
+						put = own ? hit.phrase->english : Turned(hit.phrase->english, at);
 						if (const auto gap = put.find('_'); gap != std::string::npos) {
 							put.replace(gap, 1, Range(hit.gapFrom, hit.gapTo));
 						}
@@ -450,6 +466,7 @@ namespace MundaneMatters::Phrases
 			std::vector<bool> negated;        // by clause: a "nicht" of its own in it
 			std::vector<bool> questions;      // by clause: ends in "?"
 			bool known = false;
+			bool settled = false;  // the "nicht" are found
 		};
 	}
 
@@ -564,15 +581,15 @@ namespace MundaneMatters::Phrases
 		}
 		std::swap(g_letters, letters);  // Fold and Split read them; put back if the rest is broken
 		try {
-			auto words = [&](const char* key, std::unordered_set<std::string>& into) {
-				if (j.contains(key)) {
-					for (auto& w : j.at(key)) {
+			auto words = [&](const char* key, std::unordered_set<std::string>& into, const json& from) {
+				if (from.contains(key)) {
+					for (auto& w : from.at(key)) {
 						into.insert(Fold(w.get<std::string>()));
 					}
 				}
 			};
-			words("skip", l.skip);
-			words("shared", l.shared);
+			words("skip", l.skip, j);
+			words("shared", l.shared, j);
 			if (j.contains("same")) {
 				for (auto& [form, others] : j.at("same").items()) {
 					for (auto& w : others) {
@@ -583,7 +600,7 @@ namespace MundaneMatters::Phrases
 			if (j.contains("endings")) {
 				l.endings = j.at("endings").get<std::vector<std::string>>();
 			}
-			words("compounds", l.compounds);
+			words("compounds", l.compounds, j);
 			if (j.contains("numbers")) {
 				l.numberAnd = Fold(j.at("numbers").value("and", ""));
 				for (auto [key, times] : { std::pair{ "parts", false }, std::pair{ "times", true } }) {
@@ -600,6 +617,8 @@ namespace MundaneMatters::Phrases
 				for (auto& w : n.at("breaks")) {
 					l.breaks.insert(Fold(w.get<std::string>()));
 				}
+				words("affirms", l.affirms, n);
+				words("instead", l.instead, n);
 				for (auto [key, into] : { std::pair{ "becomes", &l.negated }, std::pair{ "asked", &l.asked } }) {
 					for (auto& [from, to] : n.at(key).items()) {
 						into->emplace_back(from, to.get<std::string>());
