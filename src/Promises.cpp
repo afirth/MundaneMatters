@@ -1236,8 +1236,8 @@ namespace MundaneMatters::Promises
 		g.item = JsonUtil::Str(j, "item");
 		g.qty = static_cast<std::int32_t>(std::clamp(JsonUtil::Num(j, "qty").value_or(1.0), 1.0, 1000.0));
 		g.gold = static_cast<std::int32_t>(std::clamp(JsonUtil::Num(j, "gold").value_or(0.0), 0.0, 1e6));
-		// "50 coins" written as an item is coin.
-		auto words = Tokens(g.item, true);
+		// "50 coins" (or "50 Münzen") written as an item is coin.
+		auto words = Tokens(Phrases::English(g.item), true);
 		std::int32_t amount = 0;
 		std::erase_if(words, [&](const std::string& w) {
 			if (!w.empty() && std::ranges::all_of(w, [](unsigned char c) { return std::isdigit(c); })) {

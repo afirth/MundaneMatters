@@ -230,7 +230,7 @@ cd MundaneMatters
 
 `deploy.ps1` mirrors `data\` into an MO2 mod folder for testing (edit the path inside it first).
 `tools/logic_check.py` mirrors the deterministic C++ rules in Python, so they can be checked without the game.
-`tests/phrases/run.sh` and `tests/popup/run.sh` (Linux, `nlohmann-json3-dev`) run the real language and popup code without the game.
+`tests/phrases/run.sh` and `tests/popup/run.sh` (Linux, `nlohmann-json3-dev`) run the real language and popup code without the game, and the handling of classifier answers with canned ones (no model is called).
 
 | Path | What's there |
 |---|---|
