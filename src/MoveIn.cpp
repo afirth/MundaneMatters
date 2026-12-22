@@ -942,7 +942,7 @@ namespace MundaneMatters::MoveIn
 			}
 		});
 		if (!shown) {
-			Game::Notify("Picking a bed needs PrismaUI: look at the bed and say it again.");
+			Game::Notify("Picking a bed needs Magelight: look at the bed and say it again.");
 		}
 	}
 
@@ -986,7 +986,15 @@ namespace MundaneMatters::MoveIn
 		for (auto& h : houses) {
 			offer.pick.push_back({ h.loc->GetFormID(), h.name, 1, 0, false, std::string_view(h.why) == "here" ? "you're here" : "" });
 		}
-		const bool shown = Confirm::Ask(offer, [id](Confirm::Choice c) {
+		if (const auto gate = Confirm::Check(true, "Move in"); gate != Confirm::Gate::kAsk) {
+			if (gate == Confirm::Gate::kGo && houses.size() == 1) {
+				Start(id, houses.front().loc->GetFormID());  // the one house there is
+			} else if (gate == Confirm::Gate::kGo) {
+				Game::Notify("Move in: picking a house needs Magelight.");
+			}
+			return true;
+		}
+		Confirm::Ask(offer, [id](Confirm::Choice c) {
 			if (c != Confirm::Choice::kAccept) {
 				logger::info("move in: no house picked");
 				return;
@@ -1001,13 +1009,6 @@ namespace MundaneMatters::MoveIn
 			}
 			Start(id, picked);
 		});
-		if (!shown) {
-			if (houses.size() == 1) {
-				Start(id, houses.front().loc->GetFormID());  // no popup to ask with: the one house there is
-			} else {
-				Game::Notify("Move in: the house popup needs PrismaUI.");
-			}
-		}
 		return true;
 	}
 
@@ -1031,7 +1032,13 @@ namespace MundaneMatters::MoveIn
 		offer.acceptLabel = Game::Pick({ "Yes. Go back to your old home.", "It's time you moved out." });
 		offer.declineLabel = Game::Pick({ "No, stay. I didn't mean it.", "Forget I said that." });
 		const auto lines = std::make_pair(offer.acceptLabel, offer.declineLabel);
-		const bool shown = Confirm::Ask(offer, [npc, lines](Confirm::Choice c) {
+		if (const auto gate = Confirm::Check(true, "Move out"); gate != Confirm::Gate::kAsk) {
+			if (gate == Confirm::Gate::kGo) {
+				MoveOut(npc, "the player asked", "");
+			}
+			return;
+		}
+		Confirm::Ask(offer, [npc, lines](Confirm::Choice c) {
 			auto* a = RE::TESForm::LookupByID<RE::Actor>(npc);
 			if (!a || c == Confirm::Choice::kTimeout) {
 				return;
@@ -1041,9 +1048,6 @@ namespace MundaneMatters::MoveIn
 				MoveOut(npc, "the player asked", "");
 			}
 		});
-		if (!shown) {
-			MoveOut(npc, "the player asked", "");
-		}
 	}
 
 	void Tick()

@@ -413,8 +413,10 @@ namespace MundaneMatters::Moments
 			Pour(id, seatId, playerDrink, playerFrom, npcDrink, npcFrom, fee, payTo, where);
 		};
 		// Buying the round: a popup when "Confirm Paid Services" is on. A friend's treat just happens.
-		if (fee <= 0 || !SkyrimNet::ConfigBool("features.confirm", true) || !Confirm::Available()) {
-			go();
+		if (const auto gate = Confirm::Check(fee > 0 && SkyrimNet::ConfigBool("features.confirm", true), "Buy a round"); gate != Confirm::Gate::kAsk) {
+			if (gate == Confirm::Gate::kGo) {
+				go();
+			}
 			return true;
 		}
 		const std::string accept = Game::Pick({ "This round's on me.", "Two mugs, then. I'm buying.", "Let me get these." });
@@ -981,8 +983,10 @@ namespace MundaneMatters::Moments
 			const auto npcId = s.npc;
 			if (s.hours > 0.0f) {
 				const float h = (std::min)(s.hours, kMaxSkip);
-				if (!Confirm::Available()) {
-					PassTime(h);
+				if (const auto gate = Confirm::Check(true, "Pass the time"); gate != Confirm::Gate::kAsk) {
+					if (gate == Confirm::Gate::kGo) {
+						PassTime(h);
+					}
 					return;
 				}
 				Confirm::Offer offer;

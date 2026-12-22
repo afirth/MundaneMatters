@@ -253,8 +253,10 @@ namespace MundaneMatters::Trade
 			auto go = [npcId, buying, item, n, price] {
 				buying ? DoBuy(npcId, item, n, price) : DoSell(npcId, item, n, price);
 			};
-			if (!SkyrimNet::ConfigBool("features.confirm", true) || !Confirm::Available()) {
-				go();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm", true), buying ? "Buy" : "Sell"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					go();
+				}
 				return;
 			}
 			const std::string accept = buying ? Game::Pick({ "Deal, I'll take it.", "Here's your coin.", "Done. I'll take it." })
@@ -309,7 +311,11 @@ namespace MundaneMatters::Trade
 					break;
 				}
 			}
-			if (offer.pick.empty() || !Confirm::Available()) {
+			if (!offer.pick.empty() && !Confirm::Available()) {
+				Confirm::NoteMissing(offer.title);
+				return;
+			}
+			if (offer.pick.empty()) {
 				Game::Narrate(std::format("{} couldn't make out which one {} meant.", Game::NameOf(npc), PlayerName()), npc);
 				return;
 			}

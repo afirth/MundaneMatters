@@ -102,6 +102,13 @@ schema:
       defaultValue: false
       category: "Features"
 
+    - name: "Go Ahead Without Popup"
+      path: "features.confirm_unavailable"
+      type: "bool"
+      description: "What happens when a confirmation is switched on but its popup can't be shown (Magelight UI is missing, too old, or its page failed). Off (default): nothing happens and a note says so. On: it goes ahead as if you had accepted."
+      defaultValue: false
+      category: "Features"
+
     - name: "Sit Down With You"
       path: "features.sit_with_player"
       type: "bool"

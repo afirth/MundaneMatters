@@ -294,7 +294,7 @@ namespace MundaneMatters::Services
 			return found;
 		}
 
-		// Follow/escort confirm: the popup when it's on and available, else straight ahead.
+		// Follow/escort confirm: the popup when it's on, else straight ahead.
 		// Decline (or the timer) leaves things as they are and lets the NPC react.
 		struct Lines
 		{
@@ -308,8 +308,10 @@ namespace MundaneMatters::Services
 			if (!npc) {
 				return;
 			}
-			if (!SkyrimNet::ConfigBool("features.confirm_move", true) || !Confirm::Available()) {
-				go();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm_move", true), title); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					go();
+				}
 				return;
 			}
 			Confirm::Offer offer;
@@ -1245,8 +1247,10 @@ namespace MundaneMatters::Services
 				return true;
 			}
 
-			if (!SkyrimNet::ConfigBool("features.confirm", true) || !Confirm::Available()) {
-				DoRent(npcId, price);  // no popup wanted (or no PrismaUI): asking was consent enough
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm", true), "Rent a room"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					DoRent(npcId, price);  // no popup wanted: asking was consent enough
+				}
 				return true;
 			}
 			Confirm::Offer offer{

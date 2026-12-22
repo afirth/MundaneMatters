@@ -209,8 +209,10 @@ namespace MundaneMatters::Safekeeping
 					Told(npc, what);
 				}
 			};
-			if (!SkyrimNet::ConfigBool("features.confirm_hold", true) || !Confirm::Available()) {
-				give();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm_hold", true), "Hand over"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					give();
+				}
 				return;
 			}
 			const std::string accept = Game::Pick({ "Keep this safe for me.", "Hold on to this for me.", "Look after this, will you?" });

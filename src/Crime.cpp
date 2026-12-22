@@ -151,8 +151,10 @@ namespace MundaneMatters::Crime
 				Game::Narrate(std::format("{} paid the {} gold fine to {}; the guard took the stolen goods and let the matter rest.", PlayerName(), total, guard->GetName()), guard);
 				logger::info("crime: {} paid {} gold fine to {}", PlayerName(), total, guard->GetName());
 			};
-			if (!SkyrimNet::ConfigBool("features.confirm", true) || !Confirm::Available()) {
-				pay();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm", true), "Pay the fine"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					pay();
+				}
 				return true;
 			}
 			Confirm::Offer offer;
@@ -213,8 +215,10 @@ namespace MundaneMatters::Crime
 				Cleared(guard, now, "bribe");
 				Game::Narrate(std::format("{} pocketed the {} gold, glanced around, and decided they hadn't seen a thing.", guard->GetName(), amount), guard);
 			};
-			if (!SkyrimNet::ConfigBool("features.confirm", true) || !Confirm::Available()) {
-				pay();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm", true), "Bribe"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					pay();
+				}
 				return true;
 			}
 			Confirm::Offer offer;

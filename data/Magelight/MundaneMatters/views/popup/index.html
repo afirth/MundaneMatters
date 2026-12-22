@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <title>Mundane Matters</title>
 <!--
-  MundaneMatters popup (PrismaUI). C++ calls mundaneMattersShow({title, npc, detail, price, gold, seconds, showPrice,
-  receive, hint, accept, decline, alt, chosen, items}); alt: a third button's label ("" = none); receive: the player is paid the price (selling). the page answers through window.mundaneMattersChoice(
+  MundaneMatters popup (Magelight). C++ calls mundaneMattersShow({ticket, title, npc, detail, price, gold, seconds, showPrice,
+  receive, hint, accept, decline, alt, chosen, items}); alt: a third button's label ("" = none); receive: the player is paid the price (selling). the page answers through window.mundaneMattersChoice("<ticket>|" + one of
   "accept" | "decline" | "timeout" | "alt" | "pick:<formid hex>:<qty>" | "alt:<formid hex>:<qty>").
+  The ticket says which popup is answered, so a late or repeated answer never counts for the next one.
   seconds <= 0: no timer (gifts wait for the player). items: picker mode (choose what to give).
   Keys (yes/no popups only): E / Enter accept, Esc / Tab / R decline. Picker: mouse, Esc backs out.
 -->
@@ -144,6 +145,7 @@
 <script>
 	const $ = (id) => document.getElementById(id);
 	let open = false;
+	let ticket = 0;
 	let timed = true;
 	let deadline = 0;
 	let duration = 15000;
@@ -163,7 +165,7 @@
 		open = false;
 		cancelAnimationFrame(frame);
 		$("card").classList.remove("open");
-		try { window.mundaneMattersChoice(choice); } catch (e) { console.log("mundaneMattersChoice unavailable", e); }
+		try { window.mundaneMattersChoice(ticket + "|" + choice); } catch (e) { console.log("mundaneMattersChoice unavailable", e); }
 	}
 
 	function tick() {
@@ -207,6 +209,7 @@
 	}
 
 	window.mundaneMattersShow = function (o) {
+		ticket = o.ticket;
 		$("title").textContent = o.title || "Offer";
 		$("npc").textContent = o.npc || "";
 		$("detail").textContent = o.detail || "";

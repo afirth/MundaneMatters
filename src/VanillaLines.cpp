@@ -637,8 +637,15 @@ namespace MundaneMatters::VanillaLines
 		void Pick(RE::FormID npcId, const Candidate& c, bool aiSpoke)
 		{
 			auto* npc = RE::TESForm::LookupByID<RE::Actor>(npcId);
-			if (!npc || !c.quest || !SkyrimNet::ConfigBool("features.confirm_quest_lines", true) || !Confirm::Available()) {
-				Play(npcId, c, aiSpoke);
+			const bool wanted = npc && c.quest && SkyrimNet::ConfigBool("features.confirm_quest_lines", true);
+			if (const auto gate = Confirm::Check(wanted, "Quest line"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					Play(npcId, c, aiSpoke);
+				} else {
+					// The AI answers instead; its reply isn't matched to the same option again.
+					std::scoped_lock l(g_lock);
+					g_offers[npcId].options.clear();
+				}
 				return;
 			}
 			if (!aiSpoke) {
