@@ -1,7 +1,15 @@
 #include "Confirm.h"
 
-#include "PrismaUI_API.h"
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+
+#include "Game.h"
+#include "MagelightUI_API.h"
 #include "Papyrus.h"
+#include "PrismaUI_API.h"
+#include "SkyrimNetBridge.h"
 
 namespace MundaneMatters::Confirm
 {
@@ -11,14 +19,23 @@ namespace MundaneMatters::Confirm
 	{
 		using Clock = std::chrono::steady_clock;
 
-		PRISMA_UI_API::IVPrismaUI1* g_ui = nullptr;
-		PrismaView g_view = 0;
-		std::atomic_bool g_ready{ false };
+		constexpr auto kMinMagelight = MAGELIGHT_API::PackVersion(1, 5, 0);
+
+		const MAGELIGHT_API::MagelightApi4* g_ui = nullptr;
+		MAGELIGHT_API::ModId g_mod = 0;
+		MAGELIGHT_API::ViewId g_view = 0;
+		std::atomic_bool g_broken{ false };  // the page didn't load, or Magelight's renderer died
+
+		// Not our host: only asked whether one of its views has the keyboard (SkyrimNet's chat box can
+		// run on either host, and neither sees the other's focus).
+		PRISMA_UI_API::IVPrismaUI1* g_prisma = nullptr;
 
 		std::mutex g_lock;
 		std::function<void(Choice)> g_done;  // set while a popup is open
 		std::pair<RE::FormID, std::int32_t> g_lastPick{ 0, 0 };
 		std::uint64_t g_ticket = 0;        // identifies the open popup (guards the fallback timer)
+		std::uint64_t g_shown = 0;         // the ticket last put on screen
+		std::uint64_t g_entered = 0;       // the one that got the cursor and keyboard
 		std::string g_openKey;             // title + NPC of the open popup (the same one isn't asked twice)
 		bool g_silentAlt = false;          // the open popup's third button is "Refuse silently"
 
@@ -139,6 +156,15 @@ namespace MundaneMatters::Confirm
 		std::deque<Queued> g_queue;
 		constexpr std::size_t kMaxQueued = 3;
 
+		// Game thread: gives the cursor and keyboard back and hides the page.
+		void Close()
+		{
+			if (g_ui && g_ui->IsViewValid(g_view)) {
+				g_ui->ReleaseUIMode(g_mod);
+				g_ui->ShowView(g_view, false);
+			}
+		}
+
 		// Closes the popup and runs its callback once, whoever answers first (JS, timer, fallback).
 		void Finish(std::uint64_t ticket, Choice choice)
 		{
@@ -152,10 +178,7 @@ namespace MundaneMatters::Confirm
 				g_done = nullptr;
 			}
 			SKSE::GetTaskInterface()->AddTask([done = std::move(done), choice] {
-				if (g_ui && g_ui->IsValid(g_view)) {
-					g_ui->Unfocus(g_view);
-					g_ui->Hide(g_view);
-				}
+				Close();
 				done(choice);
 				// Next one waiting, if any; stale ones expire unanswered.
 				for (;;) {
@@ -179,14 +202,21 @@ namespace MundaneMatters::Confirm
 			});
 		}
 
-		// JS: window.mundaneMattersChoice("accept" | "decline" | "timeout")
-		void OnChoice(const char* arg)
+		// Game thread. JS: window.mundaneMattersChoice("<ticket>|accept" | "...|decline" | "...|timeout" | ...)
+		void OnChoice(const std::string& arg)
 		{
-			const std::string choice = arg ? arg : "";
-			std::uint64_t ticket;
+			const auto bar = arg.find('|');
+			std::uint64_t ticket = 0;
+			if (bar == std::string::npos || std::from_chars(arg.data(), arg.data() + bar, ticket).ptr != arg.data() + bar) {
+				logger::warn("confirm popup: answer without a ticket ignored: {}", arg);
+				return;
+			}
+			const std::string choice = arg.substr(bar + 1);
 			{
 				std::scoped_lock l(g_lock);
-				ticket = g_ticket;
+				if (!g_done || ticket != g_ticket) {
+					return;  // answered already, or a popup from before a save was loaded
+				}
 			}
 			logger::info("confirm popup: {}", choice);
 			// Picker: "pick:<formid hex>:<qty>" (accept) or "alt:<formid hex>:<qty>" (the third button)
@@ -217,15 +247,96 @@ namespace MundaneMatters::Confirm
 			// "Refuse silently": a no, with nothing said in the player's name (what callers do on a timeout).
 			Finish(ticket, choice == "accept" ? Choice::kAccept : choice == "decline" ? Choice::kDecline : choice == "alt" && !silent ? Choice::kAlt : Choice::kTimeout);
 		}
+
+		// Magelight's render thread, mid-frame: copy and hand over, nothing else is safe here.
+		void OnChoiceJs(MAGELIGHT_API::ViewId, const char* arg, void*)
+		{
+			auto copy = std::make_unique<std::string>(arg ? arg : "");
+			if (g_ui->PostGameTask([](void* p) { OnChoice(*std::unique_ptr<std::string>(static_cast<std::string*>(p))); }, copy.get()) == MAGELIGHT_API::Result::Ok) {
+				copy.release();
+			}
+		}
+
+		// The open popup can't be answered any more: a no, with nothing said in the player's name.
+		void GiveUp(const char* why)
+		{
+			std::uint64_t ticket;
+			{
+				std::scoped_lock l(g_lock);
+				if (!g_done) {
+					return;
+				}
+				ticket = g_ticket;
+			}
+			logger::warn("confirm popup: {}; counts as unanswered", why);
+			Finish(ticket, Choice::kTimeout);
+		}
+
+		// Game thread (Magelight's default).
+		void OnEvent(const MAGELIGHT_API::EventData* ev, void*)
+		{
+			using MAGELIGHT_API::Event;
+			if (ev->type == Event::RenderDead) {
+				g_broken = true;
+				GiveUp("Magelight's renderer stopped");
+				return;
+			}
+			if (ev->view != g_view) {
+				return;
+			}
+			switch (ev->type) {
+			case Event::ViewDomReady:
+				g_broken = false;
+				logger::info("confirm view ready");
+				break;
+			case Event::ViewLoadFailed:
+				g_broken = true;
+				logger::error("confirm view didn't load: {}", ev->detail ? ev->detail : "");
+				GiveUp("its page didn't load");
+				break;
+			case Event::UIModeEntered:
+				{
+					std::scoped_lock l(g_lock);
+					g_entered = g_shown;
+				}
+				break;
+			case Event::UIModeRefused:
+				GiveUp("Magelight refused it the keyboard");
+				break;
+			case Event::UIModeExited:
+				{
+					// Our own closing has cleared g_done by now. A late exit of the popup before this one
+					// doesn't count: this one hasn't entered yet.
+					std::scoped_lock l(g_lock);
+					if (g_entered != g_ticket) {
+						break;
+					}
+				}
+				GiveUp("closed from outside (Magelight's toggle key, or a load)");
+				break;
+			default:
+				break;
+			}
+		}
+
+		// UTF-8. From the game's folder, not the working directory.
+		std::string PagePath()
+		{
+			wchar_t exe[MAX_PATH]{};
+			GetModuleFileNameW(nullptr, exe, MAX_PATH);
+			const auto page = std::filesystem::path(exe).parent_path() / L"Data" / L"Magelight" / L"MundaneMatters" / L"views" / L"popup" / L"index.html";
+			const auto u = page.u8string();
+			return { reinterpret_cast<const char*>(u.data()), u.size() };
+		}
 	}
 
 	namespace
 	{
-		// Typing in SkyrimNet's chat box (a PrismaUI view), in a menu, or loading: a popup now would
-		// steal keystrokes ("e" would accept) or go unseen.
+		// Typing in SkyrimNet's chat box (a Magelight or PrismaUI view), another mod's page, in a menu, or
+		// loading: a popup now would steal keystrokes ("e" would accept) or go unseen.
 		bool PlayerBusy()
 		{
-			if (g_ui && g_ui->HasAnyActiveFocus() && !g_ui->HasFocus(g_view)) {
+			if ((g_ui && g_ui->IsUIModeActive()) || (g_prisma && g_prisma->HasAnyActiveFocus())) {
 				return true;
 			}
 			auto* ui = RE::UI::GetSingleton();
@@ -247,11 +358,14 @@ namespace MundaneMatters::Confirm
 				if (!g_done || ticket != g_ticket) {
 					return;  // answered or replaced meanwhile
 				}
+				g_shown = ticket;
 			}
-			g_ui->Invoke(g_view, script.c_str());
-			g_ui->Show(g_view);
-			if (!g_ui->Focus(g_view, false)) {
-				logger::warn("confirm popup: could not take focus; only the timer can answer it");
+			g_ui->InvokeJS(g_view, script.c_str());
+			g_ui->ShowView(g_view, true);
+			// Another page took the keyboard since the last look: queued, the popup gets it next.
+			if (g_ui->RequestUIMode(g_view, MAGELIGHT_API::kUIModeFlagQueue) != MAGELIGHT_API::Result::Ok) {
+				GiveUp(g_ui->GetLastErrorMessage(g_mod));
+				return;
 			}
 			if (seconds <= 0) {
 				return;  // no timer: only the player closes it
@@ -266,23 +380,64 @@ namespace MundaneMatters::Confirm
 
 	bool Init()
 	{
-		g_ui = PRISMA_UI_API::RequestPluginAPI<PRISMA_UI_API::IVPrismaUI1>();
-		if (!g_ui) {
-			logger::warn("PrismaUI not found - paid services run without a confirm popup");
+		using namespace MAGELIGHT_API;
+		g_prisma = PRISMA_UI_API::RequestPluginAPI<PRISMA_UI_API::IVPrismaUI1>();
+		const auto* api = RequestApi4();
+		if (!api) {
+			logger::warn("Magelight not found - no popups");
 			return false;
 		}
-		g_view = g_ui->CreateView("MundaneMatters/index.html", [](PrismaView) {
-			g_ready = true;
-			logger::info("confirm view ready");
-		});
-		g_ui->RegisterJSListener(g_view, "mundaneMattersChoice", OnChoice);
-		g_ui->Hide(g_view);
+		ModDesc mod{};
+		mod.size = sizeof(mod);
+		mod.modId = "MundaneMatters";
+		mod.displayName = "Mundane Matters";
+		mod.minHostVersion = kMinMagelight;
+		mod.onEvent = OnEvent;
+		if (const auto r = api->RegisterMod(&mod, &g_mod); r != Result::Ok) {
+			logger::warn("Magelight {} refused to register the popup (result {}; 1.5.0 or newer is needed) - no popups", api->hostVersion, static_cast<int>(r));
+			return false;
+		}
+		const auto page = PagePath();
+		ViewDesc view{};
+		view.size = sizeof(view);
+		view.name = "popup";
+		view.htmlPath = page.c_str();
+		view.fullscreen = true;
+		view.layer = Layer::Popup;
+		if (api->CreateViewEx(g_mod, &view, &g_view) != Result::Ok) {
+			logger::warn("popup view refused: {} - no popups", api->GetLastErrorMessage(g_mod));
+			return false;
+		}
+		g_ui = api;
+		if (api->RegisterJSListenerEx(g_view, "mundaneMattersChoice", OnChoiceJs, nullptr) != Result::Ok) {
+			logger::warn("popup listener refused: {} - no popups", api->GetLastErrorMessage(g_mod));
+			g_broken = true;
+			return false;
+		}
+		api->SetEscapeCapture(g_view, true);  // the page takes Escape as "no"
 		return true;
 	}
 
 	bool Available()
 	{
-		return g_ui && g_ready && g_ui->IsValid(g_view);
+		return g_ui && !g_broken && g_ui->IsViewValid(g_view);
+	}
+
+	Gate Check(bool wanted, const std::string& title)
+	{
+		if (!wanted) {
+			return Gate::kGo;
+		}
+		if (Available()) {
+			return Gate::kAsk;
+		}
+		if (SkyrimNet::ConfigBool("features.confirm_unavailable", false)) {
+			logger::info("confirm popup: '{}' goes ahead without its popup (unavailable; allowed in the settings)", title);
+			return Gate::kGo;
+		}
+		logger::warn("confirm popup: '{}' not done, its popup is unavailable", title);
+		Game::Notify(std::format("{}: not done, the popup needs Magelight.", title));
+		return Gate::kStop;
 	}
 
 	std::pair<RE::FormID, std::int32_t> LastPick()
@@ -299,10 +454,7 @@ namespace MundaneMatters::Confirm
 			g_queue.clear();
 			++g_ticket;  // any waiter or timer of the old popup finds it gone
 		}
-		if (g_ui && g_ui->IsValid(g_view)) {
-			g_ui->Unfocus(g_view);
-			g_ui->Hide(g_view);
-		}
+		Close();
 	}
 
 	void WatchOthers()
@@ -397,6 +549,7 @@ namespace MundaneMatters::Confirm
 		const bool silentAlt = offer.pick.empty() && offer.altLabel.empty() && offer.silentRefuse;
 
 		json data{
+			{ "ticket", ticket },
 			{ "title", offer.title },
 			{ "npc", offer.npc },
 			{ "detail", offer.detail },

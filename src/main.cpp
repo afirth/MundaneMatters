@@ -125,7 +125,7 @@ namespace
 					logger::info("welcome: shown for {}; won't show again for this version", kVersion);
 				});
 				if (!shown) {
-					logger::info("welcome: popup unavailable (PrismaUI?); shown next time");
+					logger::info("welcome: popup unavailable (Magelight?); shown next time");
 				}
 			});
 		}).detach();

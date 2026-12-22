@@ -1168,7 +1168,7 @@ namespace MundaneMatters::Pledges
 		});
 		if (!shown) {
 			open = false;
-			Game::Notify("Promises: the popup needs PrismaUI.");
+			Game::Notify("Promises: the popup needs Magelight.");
 		}
 	}
 

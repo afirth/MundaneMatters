@@ -78,8 +78,10 @@ namespace MundaneMatters::Care
 		// mending just happen (the player asked).
 		void Ask(RE::Actor* npc, const std::string& title, const std::string& detail, std::int32_t fee, bool popup, std::function<void()> go)
 		{
-			if (!popup || !SkyrimNet::ConfigBool("features.confirm_care", true) || !Confirm::Available()) {
-				go();
+			if (const auto gate = Confirm::Check(popup && SkyrimNet::ConfigBool("features.confirm_care", true), title); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					go();
+				}
 				return;
 			}
 			const auto npcId = npc->GetFormID();
@@ -609,8 +611,10 @@ namespace MundaneMatters::Care
 			return true;
 		}
 		// "Cook these" / "make something": the player picks from what their ingredients can make.
-		if (!Confirm::Available()) {
-			DoCook(npcId, recipes.front().cobj, 1, fee);
+		if (const auto gate = Confirm::Check(true, "Cook"); gate != Confirm::Gate::kAsk) {
+			if (gate == Confirm::Gate::kGo) {
+				DoCook(npcId, recipes.front().cobj, 1, fee);
+			}
 			return true;
 		}
 		Confirm::Offer offer;

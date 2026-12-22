@@ -982,7 +982,7 @@ namespace MundaneMatters::Promises
 			}
 		};
 
-		// Popup (or straight through when off / no PrismaUI), then `give()`; the player's chosen
+		// Popup (straight through when off; Confirm::Check when it can't be shown), then `give()`; the player's chosen
 		// line is said, the NPC answers the handover itself.
 		void ConfirmGift(RE::FormID npcId, const std::string& detail, std::function<void()> give)
 		{
@@ -991,8 +991,10 @@ namespace MundaneMatters::Promises
 				return;
 			}
 			// Its own switch, off by default: a gift offered in talk and accepted just goes.
-			if (!SkyrimNet::ConfigBool("features.confirm_gift", false) || !Confirm::Available()) {
-				give();
+			if (const auto gate = Confirm::Check(SkyrimNet::ConfigBool("features.confirm_gift", false), "Give"); gate != Confirm::Gate::kAsk) {
+				if (gate == Confirm::Gate::kGo) {
+					give();
+				}
 				return;
 			}
 			const std::string accept = Game::Pick({ "Here, take it.", "It's yours.", "Please, I want you to have it." });
@@ -1389,7 +1391,7 @@ namespace MundaneMatters::Promises
 				if (auto it = g_earlyGift.find(npc->GetFormID()); it != g_earlyGift.end() && Clock::now() - it->second < 3min) {
 					return;
 				}
-				// The player picks: MundaneMatters' picker, or the vanilla gift menu without PrismaUI.
+				// The player picks: MundaneMatters' picker, or the vanilla gift menu without Magelight.
 				if (!SkyrimNet::ConfigBool("features.gift_menu", true) || !OpenPicker(npc)) {
 					OpenGiftMenu(npc);
 				}

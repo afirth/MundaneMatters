@@ -1,6 +1,6 @@
 #pragma once
 
-// Accept/decline popup for paid services and follow/escort (PrismaUI view "MundaneMatters/index.html").
+// Accept/decline popup for paid services and follow/escort (Magelight view Data/Magelight/MundaneMatters/views/popup).
 namespace MundaneMatters::Confirm
 {
 	struct Offer
@@ -46,13 +46,25 @@ namespace MundaneMatters::Confirm
 		kTimeout   // nobody answered: treated as "no", but nothing is said in the player's name
 	};
 
-	// Creates the view. Call on kDataLoaded. False when PrismaUI is missing.
+	// Creates the view. Call on kDataLoaded. False when Magelight is missing or too old.
 	bool Init();
+	// The popup can be asked for. True before its page has loaded (showing it loads it); false once the
+	// page failed to load or Magelight's renderer died.
 	bool Available();
+
+	// Game thread. What to do about something that wants a yes first.
+	enum class Gate
+	{
+		kAsk,   // show the popup
+		kGo,    // do it: this confirmation is switched off, or "Go Ahead Without Popup" is on
+		kStop   // don't: a popup is wanted but can't be shown (the player got a notice)
+	};
+	// wanted: this confirmation's own switch. title: what it is about, for the notice ("Buy").
+	Gate Check(bool wanted, const std::string& title);
 
 	// Game thread. Shows the popup; `done(choice)` runs on the game thread once the player
 	// answers or the timer runs out. While another popup is open it waits its turn (up to 3
-	// queued). False only when PrismaUI is unavailable or the queue is full.
+	// queued). False only when the popup is unavailable or the queue is full.
 	bool Ask(const Offer& offer, std::function<void(Choice)> done);
 
 	// A one-off tip about a feature that's easy to miss (popup: "Got it" / "Don't show again"). Shown each

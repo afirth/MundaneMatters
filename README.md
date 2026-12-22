@@ -135,7 +135,8 @@ and who's staying where, so what they say matches what will happen.
 ---
 
 ## Requirements
-- **SkyrimNet** beta 25 or newer, with its own requirements (SKSE, Address Library, **PrismaUI**)
+- **SkyrimNet** beta 25 or newer, with its own requirements (SKSE, Address Library)
+- **Magelight UI** 1.5.0 or newer, for the popups (SkyrimNet runs on it too)
 - **SeverActions** (follow, escort, travel and furniture)
 
 **Optional:**
@@ -173,6 +174,7 @@ In game: **SkyrimNet → Settings → Plugins → MundaneMatters**.
 | Confirm Popups | on | Accept/Decline before paying, following and handing things over |
 | Confirm Gifts | **off** | A popup before an accepted gift leaves your pack |
 | Confirm Quest Lines | on | A popup before a quest dialogue line is said for you |
+| Go Ahead Without Popup | **off** | What happens when a popup is wanted but can't be shown: nothing (off), or as if accepted (on) |
 | Sit Down With You | on | Your companions sit when you sit |
 | Vanilla Dialogue by Talking | on | Real dialogue options in your own words |
 | Debug Notifications | on | On-screen notes for every decision (turn off once you trust it) |
@@ -213,8 +215,8 @@ cd MundaneMatters
 |---|---|
 | `src/` | The SKSE plugin (CommonLibSSE-NG, C++23) |
 | `data/SKSE/Plugins/SkyrimNet/external/mundanematters.core/` | SkyrimNet plugin: prompts, bio submodule, settings |
-| `data/PrismaUI/views/MundaneMatters/` | The popup |
-| `include/` | SkyrimNet and PrismaUI API headers |
+| `data/Magelight/MundaneMatters/` | The popup |
+| `include/` | SkyrimNet, Magelight and PrismaUI API headers |
 | `tools/` | Logic check, packaging |
 
 ## Reporting bugs

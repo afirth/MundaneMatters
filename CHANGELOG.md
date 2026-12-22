@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- The popups run on **Magelight UI** (1.5.0 or newer) instead of PrismaUI.
+- When a confirmation is switched on but its popup can't be shown, nothing happens and a note says so. Before, trades, rooms, fines and handovers went ahead unasked. **Go Ahead Without Popup** in the settings brings that back.
+
+### Fixed
+- An answer only counts for the popup it was given to, once.
+
 ## [0.2.1] - 2026-10-17
 
 ### Added
