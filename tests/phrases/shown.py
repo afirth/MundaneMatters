@@ -1,5 +1,5 @@
-"""Every text the player sees (notices, popups, lines spoken for them, the Promises Book) needs a translation in
-each language file that has a "shown" part. Usage: shown.py <repo root>"""
+"""Looks for the texts the player sees (notices, popups, lines spoken for them, the Promises Book) and wants a
+translation in each language file that has a "shown" part. Texts passed on through several functions may escape it. Usage: shown.py <repo root>"""
 import json
 import re
 import sys

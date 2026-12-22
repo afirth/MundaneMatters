@@ -8,8 +8,6 @@
 
 ### Changed
 - "You gave Lydia Iron Sword" is now "You gave Iron Sword to Lydia"; the same for things lent.
-
-### Changed
 - The popups run on **Magelight UI** (1.5.0 or newer) instead of PrismaUI.
 - When a confirmation is switched on but its popup can't be shown, nothing happens and a note says so. Before, trades, rooms, fines and handovers went ahead unasked. **Go Ahead Without Popup** in the settings brings that back.
 
