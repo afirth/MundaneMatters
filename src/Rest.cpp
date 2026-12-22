@@ -9,6 +9,7 @@
 #include "Promises.h"
 #include "Services.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Rest
 {
@@ -113,7 +114,7 @@ namespace MundaneMatters::Rest
 
 		std::string Lower(const char* s)
 		{
-			return JsonUtil::Lower(s ? s : "");
+			return Phrases::Name(s);
 		}
 
 		std::string ModelOf(RE::TESBoundObject* base)

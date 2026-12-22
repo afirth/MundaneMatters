@@ -22,6 +22,7 @@
 #include "Trust.h"
 #include "SkyrimNetBridge.h"
 #include "TurnPipeline.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Ledger
 {
@@ -101,7 +102,7 @@ namespace MundaneMatters::Ledger
 		// words give no clear time ("soon", "after the job"), then the classifier's estimate decides.
 		std::optional<float> DueFromHint(std::string hint)
 		{
-			hint = JsonUtil::Lower(std::move(hint));
+			hint = JsonUtil::Lower(Phrases::English(hint));
 			if (hint.empty()) {
 				return std::nullopt;
 			}
@@ -1251,8 +1252,9 @@ namespace MundaneMatters::Ledger
 		return "";
 	}
 
-	bool BedrollHereWords(const std::string& line)
+	bool BedrollHereWords(const std::string& rawLine)
 	{
+		const std::string line = Phrases::English(rawLine);
 		const auto words = JsonUtil::Words(JsonUtil::Lower(line));
 		bool roll = false, move = false;
 		for (std::size_t i = 0; i < words.size(); ++i) {
@@ -1322,8 +1324,9 @@ namespace MundaneMatters::Ledger
 		return true;
 	}
 
-	bool BedrollPickUpWords(const std::string& line)
+	bool BedrollPickUpWords(const std::string& rawLine)
 	{
+		const std::string line = Phrases::English(rawLine);
 		const auto words = JsonUtil::Words(JsonUtil::Lower(line));
 		std::string padded = " ";
 		bool roll = false;

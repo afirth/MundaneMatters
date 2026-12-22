@@ -17,6 +17,7 @@
 #include "Trade.h"
 #include "Trust.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Services
 {
@@ -582,8 +583,9 @@ namespace MundaneMatters::Services
 		}
 
 		// The kind a phrase names, typos allowed ("brewry" -> brewery); null when none.
-		const PlaceKind* KindOf(const std::string& text)
+		const PlaceKind* KindOf(const std::string& rawText)
 		{
+			const std::string text = Phrases::English(rawText);
 			const auto lower = JsonUtil::Lower(text);
 			std::vector<std::string> words;
 			std::string cur;
@@ -617,8 +619,9 @@ namespace MundaneMatters::Services
 
 		// "the brewery", "brewry", "the local inn", "the inn in Whiterun": only a kind, no name of
 		// its own. Every word left after dropping fillers and the town/hold must be a kind word.
-		bool OnlyAKind(const std::string& text, const PlaceKind& kind, const std::string& town, const std::string& hold)
+		bool OnlyAKind(const std::string& rawText, const PlaceKind& kind, const std::string& town, const std::string& hold)
 		{
+			const std::string text = Phrases::English(rawText);
 			static const std::unordered_set<std::string> kFiller{
 				"the", "a", "an", "local", "nearest", "closest", "town", "city", "this", "here", "near", "in", "of", "s", "hold", "old"
 			};
@@ -647,7 +650,7 @@ namespace MundaneMatters::Services
 					return true;
 				}
 			}
-			const auto name = JsonUtil::Lower(loc->GetName() ? loc->GetName() : "");
+			const auto name = Phrases::Name(loc->GetName());
 			return std::ranges::any_of(kind.named, [&](std::string_view w) { return name.find(w) != std::string::npos; });
 		}
 
@@ -1826,7 +1829,7 @@ namespace MundaneMatters::Services
 	{
 		std::string Padded(const std::string& line)
 		{
-			std::string l = line;
+			std::string l = Phrases::English(line);
 			for (std::size_t at; (at = l.find("\xE2\x80\x99")) != std::string::npos;) {
 				l.replace(at, 3, "'");
 			}
@@ -2629,8 +2632,9 @@ namespace MundaneMatters::Services
 		std::unordered_map<RE::FormID, Meeting> g_meetings;                     // npc -> the meeting as shown in the book
 	}
 
-	bool MeetWords(const std::string& line)
+	bool MeetWords(const std::string& rawLine)
 	{
+		const std::string line = Phrases::English(rawLine);
 		std::string p = " ";
 		for (auto& w : JsonUtil::Words(JsonUtil::Lower(line))) {
 			p += w + " ";
@@ -2697,7 +2701,7 @@ namespace MundaneMatters::Services
 			return false;
 		}
 		const auto id = npc->GetFormID();
-		const std::string time = when.empty() ? "tomorrow" : when;
+		const std::string time = when.empty() ? "tomorrow" : Phrases::English(when);  // IntelEngine reads English
 		// Said again ("Dawn, east ridge" five times over): booked once.
 		{
 			const auto key = JsonUtil::Lower(place) + "|" + JsonUtil::Lower(time);

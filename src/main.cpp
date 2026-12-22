@@ -7,6 +7,7 @@
 #include "Confirm.h"
 #include "Keepsakes.h"
 #include "Loans.h"
+#include "Phrases.h"
 #include "Pledges.h"
 #include "Moments.h"
 #include "Trade.h"
@@ -32,6 +33,7 @@ namespace
 		switch (msg->type) {
 		case SKSE::MessagingInterface::kDataLoaded:
 			MundaneMatters::Game::NoteMainThread();
+			MundaneMatters::Phrases::Load(MundaneMatters::Confirm::DataFolder() / L"SKSE" / L"Plugins" / L"MundaneMatters" / L"lang");
 			// SkyrimNet registers its exports during its own load; kDataLoaded is the documented hook.
 			if (MundaneMatters::SkyrimNet::Init()) {
 				MundaneMatters::TurnPipeline::Install();

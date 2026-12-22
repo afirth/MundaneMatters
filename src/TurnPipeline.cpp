@@ -17,6 +17,7 @@
 #include "Trade.h"
 #include "Trust.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::TurnPipeline
 {
@@ -496,20 +497,7 @@ namespace MundaneMatters::TurnPipeline
 
 		std::vector<std::string> Words(std::string_view text)
 		{
-			std::vector<std::string> out;
-			std::string cur;
-			for (char c : text) {
-				if (std::isalnum(static_cast<unsigned char>(c))) {
-					cur.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-				} else if (!cur.empty()) {
-					out.push_back(std::move(cur));
-					cur.clear();
-				}
-			}
-			if (!cur.empty()) {
-				out.push_back(std::move(cur));
-			}
-			return out;
+			return Phrases::Words(text);
 		}
 
 		// Words from food and ingredient names in the load order ("cabbage", "salmon", "sweetroll").
@@ -522,7 +510,9 @@ namespace MundaneMatters::TurnPipeline
 					std::string joined;
 					for (auto& w : Words(name ? name : "")) {
 						joined += w;
-						if (w.size() >= 4) {
+						// Not the small words in a name ("Auge eines Säbelzahns").
+						const auto e = Phrases::English(w);
+						if (w.size() >= 4 && (e == w || e.size() >= 4)) {
 							set.insert(w);
 						}
 					}
@@ -588,8 +578,9 @@ namespace MundaneMatters::TurnPipeline
 
 		// The NPC's answer shows they understood a request to come along or lead the way, whatever
 		// the player typed ("Follow me, it's this way", "Lead on, I'm right behind you").
-		bool NpcAgreesToMove(const std::string& npcLine)
+		bool NpcAgreesToMove(const std::string& rawNpcLine)
 		{
+			const std::string npcLine = Phrases::English(rawNpcLine);
 			static const std::array<std::string_view, 24> kNpc{
 				"follow me", "this way", "come with me", "come along", "i'll take you", "i will take you", "i'll show you",
 				"i will show you", "i'll lead", "lead the way", "lead on", "walk you", "after me", "let's go", "lets go",
@@ -610,7 +601,7 @@ namespace MundaneMatters::TurnPipeline
 			}
 			const auto& head = words.back();
 			for (auto& w : JsonUtil::Words(JsonUtil::Lower(text))) {
-				if (w == head || w == head + "s" || w == head + "es" || (head.size() > 3 && head.ends_with("s") && w == head.substr(0, head.size() - 1))) {
+				if (w == head || Phrases::SameNoun(w, head) || Phrases::SameNoun(head, w) || w == head + "s" || w == head + "es" || (head.size() > 3 && head.ends_with("s") && w == head.substr(0, head.size() - 1))) {
 					return true;
 				}
 			}
@@ -618,8 +609,9 @@ namespace MundaneMatters::TurnPipeline
 		}
 
 		// A yes to going home together / inside: "lead the way", "let's get inside", "fair enough", "aye".
-		bool NpcAgreesToVisit(const std::string& npcLine)
+		bool NpcAgreesToVisit(const std::string& rawNpcLine)
 		{
+			const std::string npcLine = Phrases::English(rawNpcLine);
 			std::string lower(npcLine);
 			std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 			auto has = [&](std::initializer_list<const char*> ws) { return std::ranges::any_of(ws, [&](const char* w) { return lower.find(w) != std::string::npos; }); };
@@ -633,8 +625,9 @@ namespace MundaneMatters::TurnPipeline
 		}
 
 		// The player wants to sit or relax there, not just be shown the way.
-		bool RelaxWords(const std::string& line)
+		bool RelaxWords(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			const auto l = JsonUtil::Lower(line);
 			return std::ranges::any_of(std::initializer_list<const char*>{ "relax", "sit", "rest", "warm", "a while", "awhile", "unwind", "chill", "drink", "talk" },
 				[&](const char* w) { return l.find(w) != std::string::npos; });
@@ -653,8 +646,9 @@ namespace MundaneMatters::TurnPipeline
 		// The player's line is a "no" ("it seems I am not", "I don't like that", "rather not") and asks for
 		// nothing else: whatever the reply makes of it, nothing starts on it.
 		// A host asking the player back: "you're welcome back here anytime", "come back any time".
-		bool WelcomeBack(const std::string& line)
+		bool WelcomeBack(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			std::string p = " ";
 			for (auto& w : JsonUtil::Words(JsonUtil::Lower(line))) {
 				p += w + " ";
@@ -685,8 +679,9 @@ namespace MundaneMatters::TurnPipeline
 			return "";
 		}
 
-		bool PlayerSaidNo(const std::string& line)
+		bool PlayerSaidNo(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			std::string padded = " ";
 			for (auto& w : JsonUtil::Words(JsonUtil::Lower(line))) {
 				padded += w + " ";
@@ -723,8 +718,8 @@ namespace MundaneMatters::TurnPipeline
 			if (request != "follow" && request != "escort") {
 				return {};
 			}
-			const auto p = JsonUtil::Lower(playerLine);
-			const auto n = JsonUtil::Lower(npcLine);
+			const auto p = JsonUtil::Lower(Phrases::English(playerLine));
+			const auto n = JsonUtil::Lower(Phrases::English(npcLine));
 			auto has = [](const std::string& text, std::initializer_list<const char*> words) {
 				return std::ranges::any_of(words, [&](const char* w) { return text.find(w) != std::string::npos; });
 			};
@@ -1137,6 +1132,12 @@ namespace MundaneMatters::TurnPipeline
 			return false;
 		}
 
+		// A dish or ingredient by the name it has in the game.
+		bool NamesFood(const std::string& playerLine)
+		{
+			return std::ranges::any_of(Words(playerLine), [](const std::string& w) { return ItemWords().contains(w); });
+		}
+
 		// Trade / rooms / training talk (the player's line or the reply): only then are those services asked about.
 		bool MightShop(const std::string& playerLine, const std::string& npcLine)
 		{
@@ -1258,24 +1259,27 @@ namespace MundaneMatters::TurnPipeline
 				}
 
 				auto services = Services::For(npc);
+				// What the gates below look at; the classifier gets the lines as they were said.
+				const auto asked = Phrases::English(playerLine);
+				const auto reply = Phrases::English(npcLine);
 				const bool promises = SkyrimNet::ConfigBool("features.promises", true);
 				// Follow/escort only when the player's line could be asking for it: fewer false
 				// triggers, and anyone offers them, so they mustn't defeat the cost gate below.
-				const bool move = MightMove(playerLine, npcLine);
+				const bool move = MightMove(asked, reply);
 				if (!move) {
 					std::erase_if(services, [](const Services::Service& s) { return Services::IsMovement(s.id); });
 				}
 				// A meal together only when food or eating comes up; rest only when sleep does.
-				const bool meal = MightMeal(playerLine, npcLine);
-				const bool rest = MightRest(playerLine, npcLine);
-				const bool hold = MightHold(playerLine, npcLine);
-				const bool care = MightCare(playerLine, npcLine);
-				const bool drink = MightDrink(playerLine, npcLine);
-				const bool sit = MightSit(playerLine, npcLine);
-				const bool perform = MightPerform(playerLine, npcLine);
-				const bool shop = MightShop(playerLine, npcLine);
-				const bool room = MightRoom(playerLine, npcLine);
-				const bool train = MightTrain(playerLine, npcLine);
+				const bool meal = MightMeal(asked, reply);
+				const bool rest = MightRest(asked, reply);
+				const bool hold = MightHold(asked, reply);
+				const bool care = MightCare(asked, reply);
+				const bool drink = MightDrink(asked, reply);
+				const bool sit = MightSit(asked, reply);
+				const bool perform = MightPerform(asked, reply);
+				const bool shop = MightShop(asked, reply);
+				const bool room = MightRoom(asked, reply);
+				const bool train = MightTrain(asked, reply);
 				std::erase_if(services, [&](const Services::Service& s) {
 					return (s.id == "share_meal" && !meal) || (s.id == "rest" && !rest) || ((s.id == "hold" || s.id == "retrieve") && !hold) ||
 					       (Services::IsCare(s.id) && !care) || (s.id == "drink" && !drink) || ((s.id == "sit" || s.id == "company") && !sit) ||
@@ -1288,9 +1292,9 @@ namespace MundaneMatters::TurnPipeline
 				});
 				// Asked only when the talk is about one of their services (trade / room / training talk above), a
 				// promise, a request to come along / lead the way, hurt words or an apology, or a favour's answer.
-				const bool trust = SkyrimNet::ConfigBool("features.trust", true) && Trust::Matters(npc) && MightHurtOrMend(playerLine, npcLine);
+				const bool trust = SkyrimNet::ConfigBool("features.trust", true) && Trust::Matters(npc) && MightHurtOrMend(asked, reply);
 				const bool answering = Pledges::Waiting(npcId);  // they just asked a favour: "sure" is an answer
-				const bool promise = promises && MightPromise(playerLine, npcLine);
+				const bool promise = promises && (MightPromise(asked, reply) || NamesFood(playerLine));
 				if (!shopkeeper && !move && !activity && !trust && !answering && !promise) {
 					logger::info("{}: small talk, not classified", Game::NameOf(npc));
 					return;
@@ -1326,7 +1330,7 @@ namespace MundaneMatters::TurnPipeline
 				ctx["here"] = Services::WhereIs(npc);
 				// The places list also when a time-and-place plan may be in it (the classifier maps a made-up place onto them).
 				const auto timeWords = [](const std::string& s) {
-					const auto l = JsonUtil::Lower(s);
+					const auto l = JsonUtil::Lower(Phrases::English(s));
 					return std::ranges::any_of(std::initializer_list<const char*>{ "dawn", "dusk", "tonight", "tomorrow", "noon", "sunset", "sunrise", "midnight" },
 						[&](const char* w) { return l.find(w) != std::string::npos; });
 				};
@@ -1394,14 +1398,14 @@ namespace MundaneMatters::TurnPipeline
 					// The player's words asked for it (home talk, or "let's go inside" at their door: noted before
 					// the reply) and the NPC said yes: it's the visit.
 					if (request != "visit" && std::ranges::find(serviceIds, "visit") != serviceIds.end() && !Services::VisitLine(npcId).empty() &&
-						(Services::VisitWords(playerLineCopy) || JsonUtil::Lower(playerLineCopy).find("inside") != std::string::npos) && NpcAgreesToVisit(npcLineCopy)) {
+						(Services::VisitWords(playerLineCopy) || JsonUtil::Lower(Phrases::English(playerLineCopy)).find("inside") != std::string::npos) && NpcAgreesToVisit(npcLineCopy)) {
 						const bool walk = request == "follow" || request == "escort";
 						if (request == "none" || request == "sit" || request == "company" || (walk && RelaxWords(playerLineCopy))) {
 							logger::info("{}: {} read as visit (asked to go home / inside, and the reply agrees)", npcName, request);
 							request = "visit";
 							response = "accept";
 							if (JsonUtil::Str(*j, "item").empty() || walk) {
-								const auto pl = " " + JsonUtil::Lower(playerLineCopy) + " ";
+								const auto pl = " " + JsonUtil::Lower(Phrases::English(playerLineCopy)) + " ";
 								const bool mine = std::ranges::any_of(std::initializer_list<const char*>{ " my place", " my home", " my house", " mine", " our " },
 									[&](const char* w) { return pl.find(w) != std::string::npos; });
 								(*j)["item"] = mine ? "mine" : "yours";
@@ -1457,7 +1461,8 @@ namespace MundaneMatters::TurnPipeline
 								// The thing must be the player's word ("here, have the venison"), now or earlier in the talk -
 								// never only the NPC's own narration ("*she takes the book*"): then it's unnamed, and
 								// the player picks what they hand over.
-								if (g->gold <= 0 && !g->item.empty() && !ItemNamedIn(playerLineCopy, g->item) && !ItemNamedIn(earlierLines, g->item)) {
+								if (g->gold <= 0 && !g->item.empty() && !ItemNamedIn(playerLineCopy, g->item) && !ItemNamedIn(earlierLines, g->item) &&
+									!ItemNamedIn(Phrases::English(playerLineCopy), Phrases::English(g->item))) {
 									logger::info("{}: gift '{}' named only in the NPC's line; the player picks", npcName, g->item);
 									g->item.clear();
 								}
@@ -1703,7 +1708,7 @@ namespace MundaneMatters::TurnPipeline
 				});
 			}
 			// Going home together: whose home is near (or far, or none) and how close they are, before they answer.
-			if (e->to != kPlayer && SkyrimNet::ConfigBool("features.visit", true) && (Services::VisitWords(text) || JsonUtil::Lower(text).find("inside") != std::string::npos)) {
+			if (e->to != kPlayer && SkyrimNet::ConfigBool("features.visit", true) && (Services::VisitWords(text) || JsonUtil::Lower(Phrases::English(text)).find("inside") != std::string::npos)) {
 				SKSE::GetTaskInterface()->AddTask([to = e->to, text] {
 					auto* a = RE::TESForm::LookupByID<RE::Actor>(to ? to : Game::TalkTarget());
 					if (a && Services::MightVisit(a, text, "")) {

@@ -45,6 +45,7 @@ set(SOURCES
 	src/Care.cpp
 	src/Moments.cpp
 	src/Keepsakes.cpp
+	src/Phrases.cpp
 	src/Pledges.cpp
 	src/Crime.cpp
 	src/Brawls.cpp

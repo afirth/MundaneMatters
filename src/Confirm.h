@@ -52,6 +52,9 @@ namespace MundaneMatters::Confirm
 	// page failed to load or Magelight's renderer died.
 	bool Available();
 
+	// The game's Data folder: from the game's exe, not the working directory.
+	std::filesystem::path DataFolder();
+
 	// Game thread. What to do about something that wants a yes first.
 	enum class Gate
 	{

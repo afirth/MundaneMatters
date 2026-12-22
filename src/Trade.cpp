@@ -7,6 +7,7 @@
 #include "Papyrus.h"
 #include "Promises.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Trade
 {
@@ -350,8 +351,9 @@ namespace MundaneMatters::Trade
 		return item ? (std::max)(1, static_cast<std::int32_t>(item->GetGoldValue() / BarterFactor())) : 0;
 	}
 
-	bool AsksPrice(const std::string& playerLine)
+	bool AsksPrice(const std::string& rawPlayerLine)
 	{
+		const std::string playerLine = Phrases::English(rawPlayerLine);
 		static const std::array<std::string_view, 12> kPhrases{
 			"how much", "hw much", "how mch", "how mutch", "what do you want for", "what'll you give", "what will you give",
 			"would you give", "would you pay", "will you pay", "what do i owe", "what's it worth"

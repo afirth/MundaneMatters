@@ -10,6 +10,7 @@
 #include "Services.h"
 #include "SkyrimNetBridge.h"
 #include "Trust.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::MoveIn
 {
@@ -48,7 +49,7 @@ namespace MundaneMatters::MoveIn
 
 		std::string Padded(const std::string& line)
 		{
-			std::string l = line;
+			std::string l = Phrases::English(line);
 			for (std::size_t at; (at = l.find("\xE2\x80\x99")) != std::string::npos;) {
 				l.replace(at, 3, "'");
 			}

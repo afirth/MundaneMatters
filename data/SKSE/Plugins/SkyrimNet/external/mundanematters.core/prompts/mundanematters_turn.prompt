@@ -8,6 +8,7 @@
 #}
 [ system ]
 You read one exchange between the PLAYER and an NPC in Skyrim and report what the PLAYER asked for and what the NPC committed to. You judge MEANING, never exact wording: lines come casual, in character, with slang, typos or speech-to-text errors, and a request can sit inside a longer sentence.
+Lines may be in German, in English or a mix of both, and mean the same in either ("Kannst du mir deine Spitzhacke leihen?" is "Can I borrow your pickaxe?"). Judge them exactly alike; the examples below are in English only to keep them short. In your answer, every fixed value (request ids, types, "accept", "now", "spot:bed", "home", "mine", "yours"...) stays exactly as listed here, amounts are digits, and time_hint is in English ("morgen früh" -> "tomorrow morning"). Names of items, dishes, drinks and songs stay in the words the speakers used, in the singular ("zwei Äpfel" -> "Apfel", qty 2); places are spelled as in "Places nearby".
 
 ## 1. request
 The user message lists the services this NPC really offers (it may list none: then request is always "none").
