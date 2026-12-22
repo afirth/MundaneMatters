@@ -1,5 +1,6 @@
 """Cuts the plugin's word checks out of src/ as they are, so the test runs the real ones without the game.
 Also collects every English sentence in the plugin (self-test, prompt, word lists): none may be changed.
+(Comments and the prompt's line about German hold German examples and are left out.)
 Usage: checks.py <repo root> <output header> <output sentences>"""
 import re
 import sys
@@ -60,7 +61,7 @@ out.write_text("".join(parts), encoding="utf-8")
 english = set()
 prompts = root / "data/SKSE/Plugins/SkyrimNet/external/mundanematters.core/prompts"
 for file in [*(f for f in src.glob("*.cpp") if f.name != "Phrases.cpp"), root / "tools/logic_check.py", *prompts.rglob("*.prompt")]:
-    for m in re.finditer(r'"((?:\\.|[^"\\\n])+)"', re.sub(r"\s//.*", "", file.read_text(encoding="utf-8"))):
+    for m in re.finditer(r'"((?:\\.|[^"\\\n])+)"', re.sub(r"\s//.*|(?m:^Lines may be in German.*$)", "", file.read_text(encoding="utf-8"))):
         line = m.group(1).replace('\\"', '"')
         if "\\" not in line:
             english.add(line)
