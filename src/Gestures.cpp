@@ -6,6 +6,7 @@
 #include "Papyrus.h"
 #include "Services.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Gestures
 {
@@ -87,13 +88,13 @@ namespace MundaneMatters::Gestures
 			if (!std::isupper(static_cast<unsigned char>(first[0]))) {
 				return true;  // "draws her dagger"
 			}
-			const auto lower = JsonUtil::Lower(first);
+			const auto lower = Phrases::Fold(first);
 			for (auto* ok : { "she", "he", "they", "her", "his", "their", "i", "my", "a", "an", "the", "with", "then", "slowly", "quickly", "finally" }) {
 				if (lower == ok) {
 					return true;
 				}
 			}
-			const auto speaker = JsonUtil::Lower(speakerName);
+			const auto speaker = Phrases::Fold(speakerName);
 			const auto firstName = speaker.substr(0, speaker.find(' '));
 			return lower == firstName || lower == firstName + "'s";
 		}
@@ -102,7 +103,7 @@ namespace MundaneMatters::Gestures
 	std::vector<Act> Read(const std::string& line, const std::string& speakerName)
 	{
 		std::vector<Act> out;
-		for (auto& part : Starred(line)) {
+		for (auto& part : Starred(Phrases::English(line))) {
 			// Clause by clause: "*She laughs, then Svana draws her knife*" - only her own.
 			std::size_t start = 0;
 			while (start < part.size()) {

@@ -9,6 +9,7 @@
 #include "Rest.h"
 #include "Services.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Care
 {
@@ -31,7 +32,7 @@ namespace MundaneMatters::Care
 
 		std::string Lower(const char* s)
 		{
-			return JsonUtil::Lower(s ? s : "");
+			return Phrases::Name(s);
 		}
 
 		std::string ClassOf(RE::Actor* npc)

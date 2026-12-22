@@ -12,6 +12,7 @@
 #include "Services.h"
 #include "SkyrimNetBridge.h"
 #include "Trust.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Promises
 {
@@ -65,38 +66,24 @@ namespace MundaneMatters::Promises
 		std::vector<std::string> Tokens(std::string_view text, bool dropFiller)
 		{
 			std::vector<std::string> out;
-			std::string cur;
-			auto flush = [&] {
-				if (!cur.empty() && !(dropFiller && kFiller.contains(cur))) {
-					out.push_back(Stem(cur));
-				}
-				cur.clear();
-			};
-			for (char c : text) {
-				if (std::isalnum(static_cast<unsigned char>(c))) {
-					cur.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-				} else {
-					flush();
+			for (auto& w : Phrases::Words(text)) {
+				if (!(dropFiller && (kFiller.contains(w) || kFiller.contains(Phrases::English(w))))) {
+					out.push_back(Stem(w));
 				}
 			}
-			flush();
 			return out;
 		}
 
-		// 0 = no match. Higher is better: every wanted word present, few extra words.
-		double Score(const std::vector<std::string>& wanted, const char* name)
+		double ScoreWords(const std::vector<std::string>& wanted, const std::vector<std::string>& have)
 		{
-			if (!name || !*name || wanted.empty()) {
-				return 0.0;
-			}
-			auto have = Tokens(name, false);
 			std::string haveJoined;
 			for (auto& h : have) {
 				haveJoined += h;
 			}
 			auto present = [&](const std::string& w) {
 				// "sweetroll" vs "Sweet Roll": a wanted word may span words of the name.
-				return std::find(have.begin(), have.end(), w) != have.end() || (w.size() >= 5 && haveJoined.find(w) != std::string::npos);
+				return std::find(have.begin(), have.end(), w) != have.end() || (w.size() >= 5 && haveJoined.find(w) != std::string::npos) ||
+				       std::ranges::any_of(have, [&](const std::string& h) { return Phrases::SameNoun(w, h); });
 			};
 			// The head noun (last word) must match: "cabbage soup" may become another soup, but
 			// "iron sword" never becomes an iron ingot.
@@ -115,6 +102,31 @@ namespace MundaneMatters::Promises
 			}
 			const double extra = static_cast<double>(have.size() - (std::min)(have.size(), hits));
 			return coverage * 10.0 - extra * 0.5;
+		}
+
+		std::vector<std::string> InEnglish(const std::vector<std::string>& words, bool dropFiller)
+		{
+			std::string joined;
+			for (auto& w : words) {
+				joined += (joined.empty() ? "" : " ") + w;
+			}
+			return Tokens(Phrases::English(joined), dropFiller);
+		}
+
+		// 0 = no match. Higher is better: every wanted word present, few extra words.
+		double Score(const std::vector<std::string>& wanted, const char* name)
+		{
+			if (!name || !*name || wanted.empty()) {
+				return 0.0;
+			}
+			const auto have = Tokens(name, false);
+			if (const double s = ScoreWords(wanted, have); s > 0.0) {
+				return s;
+			}
+			// The word in one language, the item's name in the other ("mead" for "Nordmet"): a little less sure.
+			const auto want2 = InEnglish(wanted, true);
+			const auto have2 = InEnglish(have, false);
+			return want2.empty() || (want2 == wanted && have2 == have) ? 0.0 : (std::max)(0.0, ScoreWords(want2, have2) - 0.25);
 		}
 
 		struct Match
@@ -291,7 +303,10 @@ namespace MundaneMatters::Promises
 
 		bool IsGenericMeal(const std::vector<std::string>& wanted)
 		{
-			return !wanted.empty() && std::ranges::all_of(wanted, [](const std::string& w) { return kMealWords.contains(w); });
+			const auto all = [](const std::vector<std::string>& ws) {
+				return !ws.empty() && std::ranges::all_of(ws, [](const std::string& w) { return kMealWords.contains(w); });
+			};
+			return all(wanted) || all(InEnglish(wanted, true));
 		}
 
 		bool IsFood(RE::TESForm* f)
@@ -320,7 +335,7 @@ namespace MundaneMatters::Promises
 			const auto& foods = RE::TESDataHandler::GetSingleton()->GetFormArray<RE::AlchemyItem>();
 			for (auto* dish : kDishes) {
 				for (auto* f : foods) {
-					if (f && f->IsFood() && f->GetGoldValue() <= maxValue && _stricmp(f->GetName(), dish) == 0) {
+					if (f && f->IsFood() && f->GetGoldValue() <= maxValue && Phrases::Name(f->GetName()) == JsonUtil::Lower(dish)) {
 						return { f, 0.0 };
 					}
 				}
@@ -804,7 +819,7 @@ namespace MundaneMatters::Promises
 				return false;
 			}
 			auto* base = npc->GetActorBase();
-			const auto cls = JsonUtil::Lower(base && base->npcClass && base->npcClass->GetName() ? base->npcClass->GetName() : "");
+			const auto cls = Phrases::Name(base && base->npcClass ? base->npcClass->GetName() : "");
 			auto has = [&](const char* w) { return cls.find(w) != std::string::npos; };
 			if (IsFood(item) && (Game::ItemCount(npc, Game::Gold()) < 20 || has("beggar"))) {
 				return true;
@@ -1251,8 +1266,9 @@ namespace MundaneMatters::Promises
 		std::unordered_map<RE::FormID, Clock::time_point> g_earlyGift;  // picker already opened from the player's line
 	}
 
-	bool UnnamedGiftWords(const std::string& line)
+	bool UnnamedGiftWords(const std::string& rawLine)
 	{
+		const std::string line = Phrases::English(rawLine);
 		std::string p = " ";
 		for (auto& w : JsonUtil::Words(JsonUtil::Lower(line))) {
 			p += w + " ";
@@ -1440,8 +1456,9 @@ namespace MundaneMatters::Promises
 		if (p.when == "cancel") {
 			return true;
 		}
-		const auto npc = JsonUtil::Lower(npcLine);
-		const auto both = JsonUtil::Lower(playerLine) + " " + npc;
+		const auto player = JsonUtil::Lower(Phrases::English(playerLine));
+		const auto npc = JsonUtil::Lower(Phrases::English(npcLine));
+		const auto both = player + " " + npc;
 		auto any = [](const std::string& text, std::initializer_list<const char*> words) {
 			return std::ranges::any_of(words, [&](const char* w) { return text.find(w) != std::string::npos; });
 		};
@@ -1468,7 +1485,7 @@ namespace MundaneMatters::Promises
 				"rest your head", "lay your head", "spare corner", "corner by the fire", "corner by the hearth", "put you up", "roof over your head",
 				"spare bedroll", "floor's yours", "floor is yours", "spare furs" }) ||
 				(night && any(npc, { "you can stay", "stay here", "stay with me", "stay at my", "stay in my" }));
-			const bool asked = any(JsonUtil::Lower(playerLine), { "can i stay", "could i stay", "can i sleep", "could i sleep", "can i crash", "could i crash",
+			const bool asked = any(player, { "can i stay", "could i stay", "can i sleep", "could i sleep", "can i crash", "could i crash",
 				"can i rest here", "a bed for the night", "place to sleep", "spend the night", "share your bed", "sharing your bed", "sleep with you",
 				"sleep there", "stay with you", "stay at your", "sleep at your", "sleep in your" }) &&
 				[&] {
@@ -1527,7 +1544,7 @@ namespace MundaneMatters::Promises
 			if (!arranged) {
 				return false;
 			}
-			const auto when = JsonUtil::Lower(p.timeHint) + " " + both;
+			const auto when = JsonUtil::Lower(Phrases::English(p.timeHint)) + " " + both;
 			return any(when, { "dawn", "dusk", "sunrise", "sunset", "first light", "morning", "noon", "midday", "afternoon", "evening", "tonight",
 				"midnight", "tomorrow", "today", "hour", "o'clock", "oclock" });
 		}
@@ -1544,7 +1561,11 @@ namespace MundaneMatters::Promises
 			if (itemWords.empty()) {
 				return true;
 			}
-			const auto saidWords = Tokens(both, false);
+			// Named as it was said, or in English while they speak another language.
+			auto saidWords = Tokens(playerLine + " " + npcLine, false);
+			for (auto& w : Tokens(both, false)) {
+				saidWords.push_back(w);
+			}
 			std::string joined;
 			for (auto& w : saidWords) {
 				joined += w;
@@ -1554,7 +1575,7 @@ namespace MundaneMatters::Promises
 			for (auto& w : itemWords) {
 				itemJoined += w;
 			}
-			const bool named = std::ranges::find(saidWords, head) != saidWords.end() || (head.size() >= 5 && joined.find(head) != std::string::npos) ||
+			const bool named = std::ranges::any_of(saidWords, [&](const std::string& w) { return w == head || Phrases::SameNoun(w, head) || Phrases::SameNoun(head, w); }) || (head.size() >= 5 && joined.find(head) != std::string::npos) ||
 			                   (itemJoined.size() >= 5 && joined.find(itemJoined) != std::string::npos);
 			return named || any(npc, { "take this", "here, take", "here you go", "have this", "it's yours", "take it", "this is for you" });
 		}
@@ -1588,6 +1609,7 @@ namespace MundaneMatters::Promises
 		}
 
 		p.item = JsonUtil::Str(j, "item");
+		const auto itemEnglish = Phrases::English(p.item);  // "Münzen", "Schlüssel": coin and keys are more than items
 		p.qty = static_cast<std::int32_t>(std::clamp(JsonUtil::Num(j, "qty").value_or(1.0), 1.0, 1000.0));
 		p.gold = static_cast<std::int32_t>(std::clamp(JsonUtil::Num(j, "gold").value_or(0.0), 0.0, 1e6));
 		p.timeHint = JsonUtil::Str(j, "time_hint");
@@ -1629,7 +1651,7 @@ namespace MundaneMatters::Promises
 		}
 		if (p.type == "give_item") {
 			// "Here, take these coins" sometimes comes back as an item called "coins".
-			auto words = Tokens(p.item, true);
+			auto words = Tokens(itemEnglish, true);
 			std::int32_t amount = 0;
 			std::erase_if(words, [&](const std::string& w) {
 				if (!w.empty() && std::ranges::all_of(w, [](unsigned char c) { return std::isdigit(c); })) {
@@ -1644,7 +1666,7 @@ namespace MundaneMatters::Promises
 				p.item.clear();
 			} else if (words.empty()) {
 				return std::nullopt;  // "here, take this": nothing nameable to hand over
-			} else if (const auto all = Tokens(p.item, false);  // "spare" is a filler word for item matching
+			} else if (const auto all = Tokens(itemEnglish, false);  // "spare" is a filler word for item matching
 					   std::ranges::find(all, "key") != all.end() &&
 					   std::ranges::any_of(all, [](const std::string& w) {
 						   static const std::unordered_set<std::string> kHome{ "house", "home", "place", "door", "hut", "shack", "cabin", "spare", "front" };
@@ -1755,10 +1777,9 @@ namespace MundaneMatters::Promises
 		if (!item || !item->GetName()) {
 			return false;
 		}
-		std::string name = item->GetName();
-		std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		const std::string name = Phrases::Name(item->GetName());
 		std::string want = " ";
-		for (auto& w : JsonUtil::Words(JsonUtil::Lower(said))) {
+		for (auto& w : JsonUtil::Words(Phrases::English(said))) {
 			want += w + " ";
 		}
 		auto says = [&](std::initializer_list<const char*> ws) { return std::ranges::any_of(ws, [&](const char* w) { return want.find(std::string(" ") + w + " ") != std::string::npos; }); };

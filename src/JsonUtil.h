@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Phrases.h"
+
 // Tolerant readers for model-written JSON. nlohmann's j.value("key", def) throws when the key
 // exists with another type ("request": null, "qty": "two"); thrown on a SkyrimNet worker thread
 // that would take the game down. These never throw.
@@ -32,7 +34,7 @@ namespace MundaneMatters::JsonUtil
 	// "12", "12.5", "twelve", "a hundred", "two hundred and fifty", "a couple", "a few", "a dozen".
 	inline std::optional<double> ParseNumber(std::string text)
 	{
-		text = Lower(std::move(text));
+		text = Lower(Phrases::English(text));
 		std::smatch m;
 		static const std::regex digits(R"((-?\d+(?:\.\d+)?))");
 		if (std::regex_search(text, m, digits)) {
@@ -77,23 +79,10 @@ namespace MundaneMatters::JsonUtil
 		return total + current;
 	}
 
-	// Lower-case alphanumeric words of a text.
+	// Lower-case words of a text, letters outside English included ("Süßkuchen" is one word: "suesskuchen").
 	inline std::vector<std::string> Words(std::string_view text)
 	{
-		std::vector<std::string> out;
-		std::string cur;
-		for (char c : text) {
-			if (std::isalnum(static_cast<unsigned char>(c))) {
-				cur.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
-			} else if (!cur.empty()) {
-				out.push_back(std::move(cur));
-				cur.clear();
-			}
-		}
-		if (!cur.empty()) {
-			out.push_back(std::move(cur));
-		}
-		return out;
+		return Phrases::Words(text);
 	}
 
 	// Levenshtein distance: typo tolerance for names and key words ("Hlda" ~ "Hulda").

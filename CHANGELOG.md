@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- **German.** You and the NPCs can speak German, English or both in one sentence. The phrases are in `SKSE/Plugins/MundaneMatters/lang/de.json`; another language is another file next to it.
+
 ### Changed
 - The popups run on **Magelight UI** (1.5.0 or newer) instead of PrismaUI.
 - When a confirmation is switched on but its popup can't be shown, nothing happens and a note says so. Before, trades, rooms, fines and handovers went ahead unasked. **Go Ahead Without Popup** in the settings brings that back.

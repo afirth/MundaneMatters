@@ -11,6 +11,7 @@
 #include "Services.h"
 #include "SkyrimNetBridge.h"
 #include "Trust.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Pledges
 {
@@ -228,8 +229,9 @@ namespace MundaneMatters::Pledges
 		constexpr float kOpenEnded = 1.0e9f;
 
 		// The player's line says this amount: "50", "fifty", "a hundred".
-		bool StatesAmount(const std::string& line, std::int32_t gold)
+		bool StatesAmount(const std::string& rawLine, std::int32_t gold)
 		{
+			const std::string line = Phrases::English(rawLine);
 			const auto l = JsonUtil::Lower(line);
 			if (l.find(std::to_string(gold)) != std::string::npos) {
 				return true;
@@ -244,8 +246,9 @@ namespace MundaneMatters::Pledges
 		}
 
 		// Paying back a debt: the amount owed comes from the earlier lines, rightly.
-		bool RepaysDebt(const std::string& line)
+		bool RepaysDebt(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			const auto l = JsonUtil::Lower(line);
 			for (auto* w : { "pay you back", "pay back", "payback", "repay", "what i owe", "i owe you", "my debt", "the loan", "pay it back",
 					 "pay that back", "return the gold", "return your gold", "give it back", "give you back", "give back" }) {
@@ -256,8 +259,9 @@ namespace MundaneMatters::Pledges
 			return false;
 		}
 
-		bool OpenEnded(const json& o, const std::string& playerLine)
+		bool OpenEnded(const json& o, const std::string& rawPlayerLine)
 		{
+			const std::string playerLine = Phrases::English(rawPlayerLine);
 			if (JsonUtil::Str(o, "open") == "true") {
 				return true;
 			}
@@ -330,8 +334,9 @@ namespace MundaneMatters::Pledges
 
 		// The player taking their leave: the words come at the end of what they said ("...anyway, take
 		// care"), never in a question, and never "take care of it" (quoting or promising something).
-		bool IsFarewell(const std::string& line)
+		bool IsFarewell(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			auto l = JsonUtil::Lower(line);
 			if (l.find('?') != std::string::npos) {
 				return false;
@@ -353,8 +358,9 @@ namespace MundaneMatters::Pledges
 		}
 
 		// Insults and threats: nobody asks a favour of someone who just spoke to them like that.
-		bool IsRough(const std::string& line)
+		bool IsRough(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			const auto l = JsonUtil::Lower(line);
 			// A curse word counts when it's aimed at them ("you fucking elf"), not at the world ("oh fuck, a saber").
 			const auto words = JsonUtil::Words(l);
@@ -378,8 +384,9 @@ namespace MundaneMatters::Pledges
 		// "we'll see" ("I'll see what I can do", "no promises", "if I can"). Only a definite yes is a promise.
 		// "I'll see you tomorrow" is seeing someone, not "I'll see".
 		// Lowercase, with "guarantee" however it's spelled ("gurantee", "garuntee").
-		std::string Hedged(const std::string& line)
+		std::string Hedged(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			auto l = JsonUtil::Lower(line);
 			std::string out, word;
 			auto flush = [&] {
@@ -466,8 +473,9 @@ namespace MundaneMatters::Pledges
 		// The player's own line commits to something: "I will", "I'll", "you have my word", or a yes to
 		// what was asked ("sure", "deal"). A bare question ("what do you mean?") commits to nothing, even
 		// when the NPC answers with what they'd like the player to do.
-		bool Commits(const std::string& line)
+		bool Commits(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			// Whole words and phrases only: "yes" isn't in "yesterday", nor "deal" in "dealt".
 			std::string lower = JsonUtil::Lower(line);
 			for (std::size_t at; (at = lower.find("\xE2\x80\x99")) != std::string::npos;) {
@@ -490,8 +498,9 @@ namespace MundaneMatters::Pledges
 		}
 
 		// Words, apostrophes kept, padded with spaces: whole-phrase matching.
-		std::string Spaced(const std::string& line)
+		std::string Spaced(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			std::string lower = JsonUtil::Lower(line);
 			for (std::size_t at; (at = lower.find("\xE2\x80\x99")) != std::string::npos;) {
 				lower.replace(at, 3, "'");
@@ -540,8 +549,9 @@ namespace MundaneMatters::Pledges
 
 		// A visit promised in so many words ("I'll come back tomorrow", "I'll stop by"). "I'll be off", "see
 		// you later" are goodbyes, not a promise to return.
-		bool SaysVisit(const std::string& line)
+		bool SaysVisit(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			std::string lower = JsonUtil::Lower(line);
 			for (std::size_t at; (at = lower.find("\xE2\x80\x99")) != std::string::npos;) {
 				lower.replace(at, 3, "'");
@@ -606,7 +616,7 @@ namespace MundaneMatters::Pledges
 		RE::TESBoundObject* WantedItem(RE::Actor* npc, std::mt19937& rng)
 		{
 			auto* base = npc->GetActorBase();
-			const auto cls = JsonUtil::Lower(base && base->npcClass && base->npcClass->GetName() ? base->npcClass->GetName() : "");
+			const auto cls = Phrases::Name(base && base->npcClass ? base->npcClass->GetName() : "");
 			std::vector<const char*> names;
 			if (cls.find("alchem") != std::string::npos || cls.find("apothec") != std::string::npos || cls.find("herb") != std::string::npos) {
 				names = { "Blue Mountain Flower", "Lavender", "Snowberries", "Juniper Berries", "Wheat", "Thistle Branch" };
@@ -626,7 +636,7 @@ namespace MundaneMatters::Pledges
 					for (auto* f : arr) {
 						auto* b = f ? f->As<RE::TESBoundObject>() : nullptr;
 						auto* file = f ? f->GetFile(0) : nullptr;
-						if (b && file && std::string_view(file->GetFilename()) == "Skyrim.esm" && b->GetName() && _stricmp(b->GetName(), want) == 0) {
+						if (b && file && std::string_view(file->GetFilename()) == "Skyrim.esm" && Phrases::Name(b->GetName()) == JsonUtil::Lower(want)) {
 							return b;
 						}
 					}
@@ -918,7 +928,7 @@ namespace MundaneMatters::Pledges
 				logger::info("pledge: \"{}\" names no amount; {} gold dropped (it came from the earlier lines)", playerLine, p.gold);
 				p.gold = 0;
 				if (p.what.find_first_of("0123456789") != std::string::npos) {
-					p.what = JsonUtil::Lower(playerLine).find("more") != std::string::npos ? "give them more gold" : "give them some gold";
+					p.what = JsonUtil::Lower(Phrases::English(playerLine)).find("more") != std::string::npos ? "give them more gold" : "give them some gold";
 				}
 			}
 			p.when = JsonUtil::Str(o, "time_hint");
@@ -1054,8 +1064,9 @@ namespace MundaneMatters::Pledges
 		return false;
 	}
 
-	bool AsksAboutPromises(const std::string& line, bool spoken)
+	bool AsksAboutPromises(const std::string& rawLine, bool spoken)
 	{
+		const std::string line = Phrases::English(rawLine);
 		const auto l = JsonUtil::Lower(line);
 		// Said aloud to someone: only plain asks ("I promise, what else can I do?" is not one).
 		if (spoken) {

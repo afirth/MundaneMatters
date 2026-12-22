@@ -6,6 +6,7 @@
 #include "JsonUtil.h"
 #include "Papyrus.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::VanillaLines
 {
@@ -66,7 +67,8 @@ namespace MundaneMatters::VanillaLines
 		{
 			std::vector<std::string> out;
 			for (auto& w : JsonUtil::Words(text)) {
-				if (w.size() >= 4 && !Stop().contains(w)) {
+				const auto e = Phrases::English(w);  // small words of another language too
+				if (w.size() >= 4 && !Stop().contains(w) && (e == w || (e.size() >= 4 && !Stop().contains(e)))) {
 					out.push_back(w);
 				}
 			}
@@ -141,8 +143,9 @@ namespace MundaneMatters::VanillaLines
 			return !words.empty() && hits >= 2 && hits * 3 >= static_cast<int>(words.size());
 		}
 
-		bool Threatens(const std::string& line)
+		bool Threatens(const std::string& rawLine)
 		{
+			const std::string line = Phrases::English(rawLine);
 			const auto l = JsonUtil::Lower(line);
 			for (auto* w : { "or else", "or i'll", "or ill", "or i will", "or you'll", "or youll", "or you will", "don't you dare", "dont you dare",
 					 "kill you", " rip ", "break your", "lose your", "lose those", "loose your", "loose those", "cut off", "gut you", "you'll regret",
@@ -179,7 +182,7 @@ namespace MundaneMatters::VanillaLines
 			if (!q || q->GetType() != RE::QUEST_DATA::Type::kNone || (q->GetName() && *q->GetName())) {
 				return false;
 			}
-			const auto t = JsonUtil::Lower(text);
+			const auto t = JsonUtil::Lower(Phrases::English(text));
 			for (auto* w : { "for sale", "trade", "buy", "sell", "wares", "room", "bed", "follow", "wait here", "part ways", "dismiss", "train", "teach",
 					 "carriage", "ride", "fine", "bounty", "jail", "crime", "look the other way" }) {
 				if (t.find(w) != std::string::npos) {
@@ -214,7 +217,7 @@ namespace MundaneMatters::VanillaLines
 			if (Threatens(line)) {
 				int best = 0, bestHits = -1, count = 0;
 				for (std::size_t k = 0; k < options.size(); ++k) {
-					if (JsonUtil::Lower(options[k].text).find("(intimidate)") == std::string::npos) {
+					if (JsonUtil::Lower(Phrases::English(options[k].text)).find("(intimidate)") == std::string::npos) {
 						continue;
 					}
 					++count;
@@ -601,7 +604,7 @@ namespace MundaneMatters::VanillaLines
 			}
 			logger::info("vanilla: {} - \"{}\"{}", Game::NameOf(npc), c.text, aiSpoke ? " (the AI said its answer: skipping the recording)" : "");
 			NoteFired(npcId, c, !aiSpoke);
-			if (JsonUtil::Lower(c.text).find("(intimidate)") != std::string::npos) {
+			if (JsonUtil::Lower(Phrases::English(c.text)).find("(intimidate)") != std::string::npos) {
 				Brawls::Threatened(npcId);
 			}
 			// The AI's reply: before it, the whole of it goes (with any action it carries). After it, nothing

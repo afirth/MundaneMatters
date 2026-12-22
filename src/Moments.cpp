@@ -12,6 +12,7 @@
 #include "Services.h"
 #include "SkyrimNetBridge.h"
 #include "Trade.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Moments
 {
@@ -47,7 +48,7 @@ namespace MundaneMatters::Moments
 
 		std::string Lower(const char* s)
 		{
-			return JsonUtil::Lower(s ? s : "");
+			return Phrases::Name(s);
 		}
 
 		bool HasSeverActions()
@@ -507,8 +508,9 @@ namespace MundaneMatters::Moments
 
 		// Fire first, then a named seat ("the bench there"), then the ground; whole words, so "there"
 		// isn't "here".
-		Where WhereOf(const std::string& said)
+		Where WhereOf(const std::string& rawSaid)
 		{
+			const std::string said = Phrases::English(rawSaid);
 			const auto w = JsonUtil::Lower(said);
 			{
 				const auto bedWords = JsonUtil::Words(said);
@@ -1460,8 +1462,9 @@ namespace MundaneMatters::Moments
 		}
 
 		// An instrument they carry: "Lute", "Flute", "Drum" (what the bard scenes know), or "".
-		std::string InstrumentOf(RE::Actor* npc, const std::string& wanted)
+		std::string InstrumentOf(RE::Actor* npc, const std::string& rawWanted)
 		{
+			const std::string wanted = Phrases::English(rawWanted);
 			std::string found;
 			for (auto& [obj, count] : npc->GetInventoryCounts()) {
 				if (count <= 0 || !obj) {
@@ -1483,8 +1486,9 @@ namespace MundaneMatters::Moments
 
 		// A vanilla song by name, for the bards' voices: 1 Ragnar the Red, 2 Age of Aggression /
 		// Oppression, 3 The Dragonborn Comes, 10 Tale of the Tongues; 0 = their choice.
-		std::int32_t SongId(const std::string& said)
+		std::int32_t SongId(const std::string& rawSaid)
 		{
+			const std::string said = Phrases::English(rawSaid);
 			const auto s = JsonUtil::Lower(said);
 			if (s.find("ragnar") != std::string::npos) {
 				return 1;
@@ -1571,7 +1575,7 @@ namespace MundaneMatters::Moments
 			StopVanillaSongs();
 			if (wantsPlay && !wantsSong) {
 				// A bard's scene brings its own instrument: the one asked for, theirs, or whatever suits.
-				const auto asked = JsonUtil::Lower(song);
+				const auto asked = JsonUtil::Lower(Phrases::English(song));
 				const auto inst = asked.find("flute") != std::string::npos ? std::string("Flute") : asked.find("lute") != std::string::npos ? std::string("Lute") :
 				                  asked.find("drum") != std::string::npos ? std::string("Drum") : instrument.empty() ? std::string("Instrumental") : instrument;
 				Papyrus::CallMethod(quest, "BardSongsScript", "PlaySong", nullptr, static_cast<RE::Actor*>(npc), RE::BSFixedString(inst), true);

@@ -182,6 +182,24 @@ In game: **SkyrimNet → Settings → Plugins → MundaneMatters**.
 Tuning values (popup time, gift and gold caps, bed and company hours, the Promises Book key) are in the same menu.
 **Run Self-Test** is for the developer only; leave it off (it sends 100+ paid AI calls).
 
+## Languages
+You and the NPCs can speak **English, German or a mix**, with nothing to switch on. Popups and notices are in English.
+
+The AI model reads your lines as they are. The mod's own checks (is this a request, a refusal, a price, a time?) know English phrases, so a line in another language is first put into those phrases with a file from
+`Data\SKSE\Plugins\MundaneMatters\lang`. Every file there is loaded, and English lines are left alone.
+**Something in German isn't understood?** Add the phrase to `de.json` and restart the game. A new language is a new file:
+
+| Key | What it holds |
+|---|---|
+| `phrases` | Groups of `"foreign phrase": "English phrase"`. `_` stands for one to five words in between (`"gib _ zurück"`); a `*` at the end of a word matches any ending. A `^` in front: only when it is all that is said (`"^bis morgen"`). The longest phrase wins |
+| `same` | Forms of a word that count as that word (`"dein": ["deine", "deinen"]`) |
+| `skip` | Little words that may stand anywhere (`"doch"`, `"mal"`) |
+| `shared` | Words that are also English (`"die"`, `"was"`). They only count next to a word that clearly isn't |
+| `negation` | `words` (`"nicht"`) that turn a promise around wherever they stand in the clause: `becomes` says how (`"i'll": "i won't"`), `affirms` lists phrases that hold one but say yes (by their English), `breaks` are words that start a new clause, after `instead` the clause before was no refusal, `asked` is for questions |
+| `numbers` | What number words are made of, so `"fünfunddreißig"` or `"zwei hundert"` needs no entry of its own |
+| `compounds` | Nouns that other names end in: `"suppe"` finds a `"Kohlsuppe"` |
+| `letters`, `endings` | How letters like `ä` may also be typed, and endings an item name can take |
+
 ## Troubleshooting
 - **Log file:** `Documents\My Games\Skyrim Special Edition\SKSE\MundaneMatters.log`. Please attach it to bug reports.
 - **Nothing happened:** check that the NPC really agreed in their reply. The log says what was understood and why something did or didn't happen.
@@ -210,12 +228,14 @@ cd MundaneMatters
 
 `deploy.ps1` mirrors `data\` into an MO2 mod folder for testing (edit the path inside it first).
 `tools/logic_check.py` mirrors the deterministic C++ rules in Python, so they can be checked without the game.
+`tests/phrases/run.sh` and `tests/popup/run.sh` (Linux, `nlohmann-json3-dev`) run the real language and popup code without the game.
 
 | Path | What's there |
 |---|---|
 | `src/` | The SKSE plugin (CommonLibSSE-NG, C++23) |
 | `data/SKSE/Plugins/SkyrimNet/external/mundanematters.core/` | SkyrimNet plugin: prompts, bio submodule, settings |
 | `data/Magelight/MundaneMatters/` | The popup |
+| `data/SKSE/Plugins/MundaneMatters/lang/` | Phrases of other languages |
 | `include/` | SkyrimNet, Magelight and PrismaUI API headers |
 | `tools/` | Logic check, packaging |
 

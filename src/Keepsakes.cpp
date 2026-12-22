@@ -5,6 +5,7 @@
 #include "Loans.h"
 #include "SkyrimNetBridge.h"
 #include "Trust.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Keepsakes
 {
@@ -87,7 +88,7 @@ namespace MundaneMatters::Keepsakes
 
 		std::string Lower(const char* s)
 		{
-			return JsonUtil::Lower(s ? s : "");
+			return Phrases::Name(s);
 		}
 
 		// 2 lover, 1 ally, 0 anything less.
@@ -158,7 +159,7 @@ namespace MundaneMatters::Keepsakes
 					for (auto* f : dh->GetFormArray(type)) {
 						auto* b = f ? f->As<RE::TESBoundObject>() : nullptr;
 						auto* file = f ? f->GetFile(0) : nullptr;
-						if (b && file && std::string_view(file->GetFilename()) == "Skyrim.esm" && b->GetName() && _stricmp(b->GetName(), s.name) == 0) {
+						if (b && file && std::string_view(file->GetFilename()) == "Skyrim.esm" && Phrases::Name(b->GetName()) == JsonUtil::Lower(s.name)) {
 							pool.emplace_back(b, &s);
 							const bool flower = std::string_view(s.why).find("picked") != std::string_view::npos;
 							weights.push_back(s.weight * (lover && flower ? 2.0 : 1.0));

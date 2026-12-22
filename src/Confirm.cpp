@@ -325,12 +325,10 @@ namespace MundaneMatters::Confirm
 			}
 		}
 
-		// UTF-8. From the game's folder, not the working directory.
+		// UTF-8.
 		std::string PagePath()
 		{
-			wchar_t exe[MAX_PATH]{};
-			GetModuleFileNameW(nullptr, exe, MAX_PATH);
-			const auto page = std::filesystem::path(exe).parent_path() / L"Data" / L"Magelight" / L"MundaneMatters" / L"views" / L"popup" / L"index.html";
+			const auto page = DataFolder() / L"Magelight" / L"MundaneMatters" / L"views" / L"popup" / L"index.html";
 			const auto u = page.u8string();
 			return { reinterpret_cast<const char*>(u.data()), u.size() };
 		}
@@ -493,6 +491,13 @@ namespace MundaneMatters::Confirm
 		}
 		api->SetEscapeCapture(g_view, true);  // the page takes Escape as "no"
 		return true;
+	}
+
+	std::filesystem::path DataFolder()
+	{
+		wchar_t exe[MAX_PATH]{};
+		GetModuleFileNameW(nullptr, exe, MAX_PATH);
+		return std::filesystem::path(exe).parent_path() / L"Data";
 	}
 
 	bool Available()

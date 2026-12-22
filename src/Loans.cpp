@@ -5,6 +5,7 @@
 #include "JsonUtil.h"
 #include "Promises.h"
 #include "SkyrimNetBridge.h"
+#include "Phrases.h"
 
 namespace MundaneMatters::Loans
 {
@@ -53,7 +54,7 @@ namespace MundaneMatters::Loans
 
 		std::string Lower(const char* s)
 		{
-			return JsonUtil::Lower(s ? s : "");
+			return Phrases::Name(s);
 		}
 
 		bool IsTool(RE::TESBoundObject* item)
@@ -162,8 +163,9 @@ namespace MundaneMatters::Loans
 		return item->GetGoldValue() <= static_cast<std::int32_t>(SkyrimNet::ConfigFloat("tuning.max_loan_value", 50.0f));
 	}
 
-	RE::TESBoundObject* TradeTool(RE::Actor* npc, const std::string& said)
+	RE::TESBoundObject* TradeTool(RE::Actor* npc, const std::string& rawSaid)
 	{
+		const std::string said = Phrases::English(rawSaid);
 		if (!npc) {
 			return nullptr;
 		}

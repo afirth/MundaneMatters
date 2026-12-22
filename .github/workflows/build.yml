@@ -22,6 +22,14 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -y -q nlohmann-json3-dev
       - run: tests/popup/run.sh
 
+  phrases-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q nlohmann-json3-dev
+      - run: tests/phrases/run.sh
+
   build:
     runs-on: windows-2022
     timeout-minutes: 90
@@ -75,6 +83,7 @@ jobs:
           ./tools/package.ps1
           tar -tf (Get-Item dist/*.zip) | Tee-Object -Variable files
           if ($files -notcontains 'Magelight/MundaneMatters/views/popup/index.html') { throw 'popup page missing from the zip' }
+          if ($files -notcontains 'SKSE/Plugins/MundaneMatters/lang/de.json') { throw 'German phrases missing from the zip' }
           Get-FileHash data/SKSE/Plugins/MundaneMatters.dll, dist/*.zip -Algorithm SHA256 | Format-List Path, Hash
 
       - uses: actions/upload-artifact@v4
