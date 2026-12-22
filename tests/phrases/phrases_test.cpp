@@ -281,7 +281,8 @@ int main(int argc, char** argv)
 			 "Bringe ich dir morgen Met?", "Ich bringe es dir nie.", "Das mache ich nicht.",
 			 "Ich helfe dir jetzt nicht.", "Ich bringe dir den Met heute nicht.", "Ich komme lieber nicht.", "Das mache ich lieber nicht.", "Ich bringe dir auf keinen Fall Met.",
 			 "Ich gebe dir unter keinen Umständen Gold.", "Auf keinen Fall gebe ich dir Gold.", "Ich folge dir jetzt nicht.", "Ich komme heute Abend nicht.", "Natürlich komme ich nicht.",
-			 "Ich bringe dir niemals Met.", "Ich will dir nicht helfen.", "Ich kann dir den Met nicht bringen." }) {
+			 "Ich bringe dir niemals Met.", "Ich bringe dir bis morgen keinen Met.", "Ich komme bis morgen nicht zurück.", "Das mache ich bis morgen nicht.", "Das schaffe ich bis morgen nicht.",
+			 "Bis morgen schaffe ich das nicht.", "Ich helfe dir nicht, sondern gehe nach Hause.", "Ich helfe dir denn nicht.", "Ich will dir nicht helfen.", "Ich kann dir den Met nicht bringen." }) {
 		Expect(!Pledges::Commits(line) && !Pledges::StrongCommit(line) && !Pledges::Oath(line), std::format("no promise: \"{}\" ({})", line, Phrases::English(line)));
 	}
 	for (auto* line : { "Ich bringe dir morgen Met, keine Sorge.", "Ich bringe dir morgen Met und vergesse es nicht.", "Ich komme morgen wieder, nicht wahr?",
@@ -311,6 +312,9 @@ int main(int argc, char** argv)
 		}
 		Expect(JsonUtil::ParseNumber(many).value_or(-1) > 0, "a senseless amount stays an amount");
 	}
+	All("goodbye", Pledges::IsFarewell, true, { "Bis morgen!", "Tschüss, bis morgen.", "Gut, bis später!", "Bis bald." });
+	Expect(Phrases::English("Ich bringe dir den Met bis morgen.").contains("by tomorrow") && Pledges::Commits("Ich bringe dir den Met bis morgen."), "by tomorrow");
+	Expect(Pledges::StatesAmount("Ich zahle dir elf Goldstücke.", 11), "eleven gold pieces");
 	// One thing isn't another because it ends alike.
 	Expect(score("sweet roll", "Troll Fat") == 0 && score("Sweet Roll", "Blank Scroll") == 0 && score("Met", "Iron Helmet") == 0 && score("Wert", "Eisenschwert") == 0 &&
 			   score("Wein", "Schwein") == 0 && score("Schwert", "Eisenschwert") > 0 && score("Suppe", "Kohlsuppe") > 0, "names that only end alike");
