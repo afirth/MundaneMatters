@@ -18,12 +18,26 @@
 #include "Rest.h"
 #include "Safekeeping.h"
 #include "Trust.h"
+#include "Shown.h"
 #include "SkyrimNetBridge.h"
 #include "TurnPipeline.h"
 
 namespace
 {
 	void WelcomeOnce();  // below
+
+	// What the player is shown: the game's language, or the one from the settings. Read when a game starts or is
+	// loaded, not for every text (notices are also shown while a lock is held).
+	void ChooseLanguage()
+	{
+		auto wanted = MundaneMatters::SkyrimNet::ConfigText("text.language", "auto");
+		if (_stricmp(wanted.c_str(), "auto") == 0) {
+			const auto* s = RE::GetINISetting("sLanguage:General");
+			wanted = s && s->GetType() == RE::Setting::Type::kString && s->GetString() ? s->GetString() : "";
+		}
+		MundaneMatters::Shown::Use(wanted);
+		logger::info("texts for the player: {}", wanted.empty() ? "English" : wanted);
+	}
 }
 
 namespace
@@ -36,6 +50,7 @@ namespace
 			MundaneMatters::Phrases::Load(MundaneMatters::Confirm::DataFolder() / L"SKSE" / L"Plugins" / L"MundaneMatters" / L"lang");
 			// SkyrimNet registers its exports during its own load; kDataLoaded is the documented hook.
 			if (MundaneMatters::SkyrimNet::Init()) {
+				ChooseLanguage();
 				MundaneMatters::TurnPipeline::Install();
 				MundaneMatters::Promises::Install();
 				MundaneMatters::Bio::Install();
@@ -69,6 +84,7 @@ namespace
 		case SKSE::MessagingInterface::kNewGame:
 			logger::info("game ready (SkyrimNet memory ready: {})", MundaneMatters::SkyrimNet::IsMemoryReady());
 			SKSE::GetTaskInterface()->AddTask([] { MundaneMatters::Ledger::ApplyGrants(); });
+			ChooseLanguage();
 			WelcomeOnce();
 			break;
 		default:

@@ -8,6 +8,7 @@
 #include "Keys.h"
 #include "Ledger.h"
 #include "Promises.h"
+#include "Shown.h"
 #include "Services.h"
 #include "SkyrimNetBridge.h"
 #include "Trust.h"
@@ -1135,6 +1136,7 @@ namespace MundaneMatters::Pledges
 		offer.declineLabel = "Close";
 		offer.hint = "Click a promise, then Break or Dissolve.";
 		offer.chosenText = "Chosen: ";
+		offer.rowsAreTexts = true;
 		const float now = Game::Hours();
 		{
 			std::scoped_lock l(g_lock);
@@ -1207,7 +1209,7 @@ namespace MundaneMatters::Pledges
 					continue;
 				}
 				any = any ? any : b;
-				if (JsonUtil::Lower(b->GetName() ? b->GetName() : "").find("journal") != std::string::npos) {
+				if (Phrases::Name(b->GetName()).find("journal") != std::string::npos) {
 					return b;
 				}
 			}
@@ -1225,22 +1227,26 @@ namespace MundaneMatters::Pledges
 			if (!s.empty()) {
 				s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
 			}
+			// "ü" is two bytes; its capital is 0x20 below, as in ASCII.
+			if (s.size() > 1 && s[0] == '\xC3' && static_cast<unsigned char>(s[1]) >= 0xA0 && static_cast<unsigned char>(s[1]) != 0xB7 && static_cast<unsigned char>(s[1]) != 0xBF) {
+				s[1] = static_cast<char>(static_cast<unsigned char>(s[1]) - 0x20);
+			}
 			return s;
 		};
 		auto entry = [&](const std::string& who, const std::string& what, const std::string& when) {
 			std::string e = std::format("<p align='left'><font size='22' color='#2B1D0E'>{}</font></p><p align='left'><font size='19' color='#3A2A18'>{}</font></p>",
-				who, cap(what));
+				who, cap(Shown::Text(what)));
 			if (!when.empty()) {
-				e += std::format("<p align='left'><font size='16' color='#7A6247'>{}</font></p>", cap(when));
+				e += std::format("<p align='left'><font size='16' color='#7A6247'>{}</font></p>", cap(Shown::Text(when)));
 			}
 			return e + "<p align='left'><font size='9'> </font></p>";
 		};
 		auto heading = [](const char* title) {
 			return std::format("<p align='center'><font size='28' color='#2B1D0E'>{}</font></p><p align='center'><font size='16' color='#7A6247'>~ ~ ~</font></p>"
 							   "<p align='left'><font size='9'> </font></p>",
-				title);
+				Shown::Text(title));
 		};
-		auto empty = [](const char* line) { return std::format("<p align='center'><font size='18' color='#7A6247'>{}</font></p>", line); };
+		auto empty = [](const char* line) { return std::format("<p align='center'><font size='18' color='#7A6247'>{}</font></p>", Shown::Text(line)); };
 		const std::string pageBreak = "<p align='left'>[pagebreak]</p>";
 		std::string open, closed;
 		{
@@ -1296,7 +1302,7 @@ namespace MundaneMatters::Pledges
 		text += pageBreak + heading("Your Promises");
 		text += open.empty() ? empty("Nothing promised to anyone, for now.") : open;
 		if (!open.empty() && g_bookKey.load()) {
-			text += "<p align='center'><font size='14' color='#7A6247'>(press the promises key again to manage these)</font></p>";
+			text += std::format("<p align='center'><font size='14' color='#7A6247'>{}</font></p>", Shown::Text("(press the promises key again to manage these)"));
 		}
 		if (!stays.empty()) {
 			text += pageBreak + heading("Where You're Welcome") + stays;

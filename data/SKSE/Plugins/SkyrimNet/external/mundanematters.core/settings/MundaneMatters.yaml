@@ -153,6 +153,13 @@ schema:
       defaultValue: "deepseek/deepseek-v4-flash, google/gemma-4-31b-it"
       category: "AI Model"
 
+    - name: "Text Language"
+      path: "text.language"
+      type: "string"
+      description: "Language of the notices, the popups, the Promises Book and what your character says when you answer a popup. 'auto' follows the game's language; or a name: English, German. A language without a file in SKSE/Plugins/MundaneMatters/lang is shown in English. What you and the NPCs can say is not affected. Takes effect when a save is loaded."
+      defaultValue: "auto"
+      category: "Tuning"
+
     - name: "Classifier Temperature"
       path: "llm.temperature"
       type: "float"

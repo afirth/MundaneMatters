@@ -18,6 +18,8 @@ namespace MundaneMatters::Confirm
 		std::string declineLabel;
 		std::string altLabel;     // a third button ("Dissolve"); empty = none. Answers kAlt
 		std::string chosenText;   // picker: "Giving: " before the chosen item's name
+		bool verbatim = false;    // the detail is the game's own line, not a text of ours to translate
+		bool rowsAreTexts = false;  // picker: the rows are texts of ours, not names
 		bool silentRefuse = true; // yes/no popups: a "Refuse silently" button (no altLabel): answers kTimeout,
 		                          // a no with nothing said in the player's name
 		// SeverActions' own popups that ask the same thing ("travel", "payment", "trade", "debt", "arrest",

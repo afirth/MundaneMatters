@@ -3,6 +3,7 @@
 #include "Gestures.h"
 #include "JsonUtil.h"
 #include "Phrases.h"
+#include "Shown.h"
 #include "Promises.h"
 
 namespace MundaneMatters::Game
@@ -333,6 +334,31 @@ int main(int argc, char** argv)
 		"Warten Sie bitte hier.", "Bleiben Sie hier.", "Gehen Sie nach Hause." });
 	Expect(!Pledges::IsFarewell("Verschwinde nicht.") && !Services::Leaving("Verschwinde nicht."), "not a goodbye");
 	Expect(Trade::AsksPrice("Was gibst du mir für diese Felle?"), "what they'd pay");
+	// ---- what the player sees ----
+	Shown::Use("GERMAN");  // as the game's own setting spells it
+	for (auto& [english, german] : std::initializer_list<std::pair<const char*, const char*>>{
+			 { "Rent a room", "Zimmer mieten" },
+			 { "Hulda gave you Iron Sword (2).", "Hulda hat Euch gegeben: Iron Sword (2)." },
+			 { "Hulda (Friend): still upset", "Hulda (Freund(in)): noch immer verärgert" },
+			 { "Returned Iron Pickaxe to Gestur Rockbreaker", "Zurückgegeben an Gestur Rockbreaker: Iron Pickaxe" },
+			 { "Promise to Hulda: bring Mead (by tomorrow)", "Versprechen an Hulda: mitbringen: Mead (bis morgen)" },
+			 { "Lydia will meet you: The Bannered Mare, tomorrow morning", "Lydia trifft Euch: The Bannered Mare, morgen früh" },
+			 { "Buy: not done, the popup needs Magelight.", "Kaufen: nicht ausgeführt, das Fenster braucht Magelight." },
+			 { "Adrianne improved your Steel Sword (Fine)", "Adrianne hat Euer Stück verbessert: Steel Sword (Edel)" },
+			 { "Returned Key to Breezehome to Lydia", "Zurückgegeben an Lydia: Key to Breezehome" },
+			 { "You gave Key to Breezehome to Lydia.", "Ihr habt Lydia gegeben: Key to Breezehome." },
+			 { "Promise to Lydia: bring Amulet (old) (by tomorrow)", "Versprechen an Lydia: mitbringen: Amulet (old) (bis morgen)" },
+			 { "Lydia will meet you: Dragonsreach, Whiterun, tomorrow", "Lydia trifft Euch: Dragonsreach, Whiterun, morgen" },
+			 { "Sit on the grass for 2 hours", "2 Stunden sitzen (im Gras)" },
+			 { "Bed on this floor", "Bett auf dieser Etage" },
+			 { "Something nobody translated", "Something nobody translated" }, { "Lydia", "Lydia" }, { "", "" } }) {
+		Expect(Shown::Text(english) == german, std::format("shown: \"{}\" is \"{}\"", english, Shown::Text(english)));
+		Expect(Shown::Text(Shown::Text(english)) == german, "shown: twice is the same");
+	}
+	for (auto* other : { "ENGLISH", "English", "FRENCH", "" }) {
+		Shown::Use(other);
+		Expect(Shown::Text("Rent a room") == "Rent a room", "shown: English without a file for the language");
+	}
 
 	std::cout << g_checked << " checks, " << (g_failed ? std::format("{} FAILED\n", g_failed) : "ALL OK\n"s);
 	return g_failed ? 1 : 0;

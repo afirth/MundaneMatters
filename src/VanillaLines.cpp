@@ -658,6 +658,7 @@ namespace MundaneMatters::VanillaLines
 			offer.title = c.questName.empty() ? "Say this?" : "Say this? (" + c.questName + ")";
 			offer.npc = Game::NameOf(npc);
 			offer.detail = "\"" + c.text + "\"";
+			offer.verbatim = true;
 			offer.showPrice = false;
 			offer.seconds = 0;
 			offer.acceptLabel = "Say it";

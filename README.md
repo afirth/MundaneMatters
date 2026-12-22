@@ -183,7 +183,8 @@ Tuning values (popup time, gift and gold caps, bed and company hours, the Promis
 **Run Self-Test** is for the developer only; leave it off (it sends 100+ paid AI calls).
 
 ## Languages
-You and the NPCs can speak **English, German or a mix**, with nothing to switch on. Popups and notices are in English.
+You and the NPCs can speak **English, German or a mix**, with nothing to switch on.
+Notices, popups, the Promises Book and what your character says when you answer a popup follow the game's language; **Text Language** in the settings picks one. The settings page itself is in English.
 
 The AI model reads your lines as they are. The mod's own checks (is this a request, a refusal, a price, a time?) know English phrases, so a line in another language is first put into those phrases with a file from
 `Data\SKSE\Plugins\MundaneMatters\lang`. Every file there is loaded, and English lines are left alone.
@@ -199,6 +200,7 @@ The AI model reads your lines as they are. The mod's own checks (is this a reque
 | `numbers` | What number words are made of, so `"fünfunddreißig"` or `"zwei hundert"` needs no entry of its own |
 | `compounds` | Nouns that other names end in: `"suppe"` finds a `"Kohlsuppe"` |
 | `letters`, `endings` | How letters like `ä` may also be typed, and endings an item name can take |
+| `shown` | The mod's own texts: `"{} healed you": "{} hat Euch geheilt"`. `{}` is a name, item or amount; `{0}`, `{1}` when the order changes. What is missing stays in English |
 
 ## Troubleshooting
 - **Log file:** `Documents\My Games\Skyrim Special Edition\SKSE\MundaneMatters.log`. Please attach it to bug reports.
