@@ -381,11 +381,21 @@ namespace MundaneMatters::Confirm
 				}
 				g_shown = ticket;
 			}
+			// The page or the renderer failed while this one waited: it would hold the keyboard, empty.
+			if (!Available()) {
+				GiveUp("Magelight can't show it any more");
+				return;
+			}
 			// Looked at again right here, and the keyboard asked for before anything shows: a chat box opened
 			// since the last look keeps its keys, and the popup goes back to waiting. Never queued for the
 			// keyboard: it would come the moment the chat closes, under a key meant for something else.
 			const auto got = PlayerBusy() ? MAGELIGHT_API::Result::Busy : g_ui->RequestUIMode(g_view, MAGELIGHT_API::kUIModeFlagNone);
 			if (got == MAGELIGHT_API::Result::Busy) {
+				if (Clock::now() > s.giveUp) {
+					logger::info("confirm popup: the keyboard stayed taken, expired unanswered");
+					Finish(ticket, Choice::kTimeout);
+					return;
+				}
 				WaitThenDisplay(s, 300ms);
 				return;
 			}

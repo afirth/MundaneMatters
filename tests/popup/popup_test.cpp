@@ -228,10 +228,12 @@ int main()
 	Expect(a->calls == 0 && b->calls == 0 && !g_visible, "a loaded save drops the open and the queued popup");
 
 	a = Ask("Buy");
+	b = Ask("Sell");
 	Open();
 	Send(Event::ViewLoadFailed);
 	PumpFor(50ms);
 	Expect(a->calls == 1 && a->last == Choice::kTimeout && g_notices == 4, "page failed to load: a no, with a note");
+	Expect(PumpUntil([&] { return b->calls > 0; }) && b->last == Choice::kTimeout && !g_visible && !g_uiHeld && g_notices == 5, "and the one queued behind it: a no, without taking the keyboard");
 	Expect(Confirm::Check(true, "Buy") == Gate::kStop, "and the next one stops");
 	Send(Event::ViewDomReady);
 	Pump();
