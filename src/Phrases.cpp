@@ -24,6 +24,7 @@ namespace MundaneMatters::Phrases
 		{
 			std::vector<Part> parts;
 			std::string english;  // "_" where the gap's words go
+			bool alone = false;   // "^bis morgen": only when it is all that is said in its clause
 			int rank = 0;         // the better match wins: more words, then exact ones, then longer
 		};
 
@@ -232,8 +233,8 @@ namespace MundaneMatters::Phrases
 				}
 				Range(0, tokens.size());  // finds the "nicht"
 				for (std::size_t i = 1; i < tokens.size(); ++i) {
-					if (clause[i] != clause[i - 1] && lang.instead.contains(tokens[i].word)) {
-						negated[clause[i - 1]] = false;  // "not fifty but a hundred"
+					if (clause[i] != clause[i - 1] && lang.instead.contains(tokens[i].word) && !lang.negations.contains(forms[i - 1])) {
+						negated[clause[i - 1]] = false;  // "not fifty but a hundred", not "I won't, but ..."
 					}
 				}
 				settled = true;
@@ -388,13 +389,18 @@ namespace MundaneMatters::Phrases
 				return false;
 			}
 
+			bool WholeClause(std::size_t from, std::size_t to) const
+			{
+				return (from == 0 || clause[from - 1] != clause[from]) && (to == tokens.size() || clause[to] != clause[to - 1]);
+			}
+
 			Hit Best(std::size_t at, std::size_t to) const
 			{
 				Hit best;
 				auto consider = [&](const Phrase& p) {
 					Hit hit;
 					bool sure = false;
-					if ((!best.phrase || p.rank > best.phrase->rank) && Match(p, 0, at, to, sure, hit) && (sure || Beside(at))) {
+					if ((!best.phrase || p.rank > best.phrase->rank) && Match(p, 0, at, to, sure, hit) && (sure || Beside(at)) && (!p.alone || WholeClause(at, hit.end))) {
 						best = hit;
 					}
 				};
@@ -637,7 +643,9 @@ namespace MundaneMatters::Phrases
 				Phrase p;
 				p.english = english.get<std::string>();
 				int gaps = 0;
-				std::istringstream in(Fold(said));
+				p.alone = said.starts_with('^');
+				p.rank = p.alone ? 1 : 0;  // before the same words anywhere
+				std::istringstream in(Fold(p.alone ? said.substr(1) : said));
 				for (std::string w; in >> w;) {
 					if (w == "_") {
 						p.parts.push_back({ Part::kGap, "" });

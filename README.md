@@ -191,7 +191,7 @@ The AI model reads your lines as they are. The mod's own checks (is this a reque
 
 | Key | What it holds |
 |---|---|
-| `phrases` | Groups of `"foreign phrase": "English phrase"`. `_` stands for one to five words in between (`"gib _ zurück"`); a `*` at the end of a word matches any ending. The longest phrase wins |
+| `phrases` | Groups of `"foreign phrase": "English phrase"`. `_` stands for one to five words in between (`"gib _ zurück"`); a `*` at the end of a word matches any ending. A `^` in front: only when it is all that is said (`"^bis morgen"`). The longest phrase wins |
 | `same` | Forms of a word that count as that word (`"dein": ["deine", "deinen"]`) |
 | `skip` | Little words that may stand anywhere (`"doch"`, `"mal"`) |
 | `shared` | Words that are also English (`"die"`, `"was"`). They only count next to a word that clearly isn't |
