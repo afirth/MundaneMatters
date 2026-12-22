@@ -604,7 +604,7 @@ namespace MundaneMatters::VanillaLines
 			}
 			logger::info("vanilla: {} - \"{}\"{}", Game::NameOf(npc), c.text, aiSpoke ? " (the AI said its answer: skipping the recording)" : "");
 			NoteFired(npcId, c, !aiSpoke);
-			if (JsonUtil::Lower(c.text).find("(intimidate)") != std::string::npos) {
+			if (JsonUtil::Lower(Phrases::English(c.text)).find("(intimidate)") != std::string::npos) {
 				Brawls::Threatened(npcId);
 			}
 			// The AI's reply: before it, the whole of it goes (with any action it carries). After it, nothing

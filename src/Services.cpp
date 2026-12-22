@@ -161,7 +161,7 @@ namespace MundaneMatters::Services
 				if (furn->workBenchData.benchType.get() != RE::TESFurniture::WorkBenchData::BenchType::kNone) {
 					return RE::BSContainer::ForEachResult::kContinue;
 				}
-				const auto name = JsonUtil::Lower(base->GetName() ? base->GetName() : "");
+				const auto name = Phrases::Name(base->GetName());
 				if (name.find("throne") != std::string::npos) {
 					return RE::BSContainer::ForEachResult::kContinue;
 				}
