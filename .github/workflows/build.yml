@@ -1,0 +1,76 @@
+name: Build plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Restore vcpkg packages
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-${{ github.run_id }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-
+
+      - name: Offline logic check
+        run: python tools/logic_check.py
+
+      # build.ps1 is for the author's machine (its own cache folders); this uses the runner's vcpkg
+      # with the same preset.
+      - name: Build
+        shell: cmd
+        run: |
+          if not exist .vcpkg-cache mkdir .vcpkg-cache
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
+          cmake --version
+          cl 2>&1 | findstr Version
+          cmake --preset release || exit /b 1
+          cmake --build --preset release || exit /b 1
+
+      # SKSE loads the DLL only with these exports. The dependents show which runtime DLLs the game's
+      # Proton prefix must provide.
+      - name: Inspect the DLL
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+          dumpbin /nologo /headers /exports /dependents data\SKSE\Plugins\MundaneMatters.dll > dumpbin.txt || exit /b 1
+          findstr /c:"machine (x64)" dumpbin.txt || exit /b 1
+          findstr SKSEPlugin_Load dumpbin.txt || exit /b 1
+          findstr SKSEPlugin_Version dumpbin.txt || exit /b 1
+          findstr /i /c:".dll" dumpbin.txt
+
+      - name: Package
+        shell: pwsh
+        run: |
+          ./tools/package.ps1
+          Get-FileHash data/SKSE/Plugins/MundaneMatters.dll, dist/*.zip -Algorithm SHA256 | Format-List Path, Hash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MundaneMatters
+          path: |
+            dist/*.zip
+            data/SKSE/Plugins/MundaneMatters.pdb
+          if-no-files-found: error
