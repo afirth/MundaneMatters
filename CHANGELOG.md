@@ -4,6 +4,7 @@
 
 ### Added
 - **German.** You and the NPCs can speak German, English or both in one sentence. The phrases are in `SKSE/Plugins/MundaneMatters/lang/de.json`; another language is another file next to it.
+- Notices, popups, the Promises Book and your character's popup answers are in German when the game is (**Text Language** in the settings).
 
 ### Changed
 - The popups run on **Magelight UI** (1.5.0 or newer) instead of PrismaUI.

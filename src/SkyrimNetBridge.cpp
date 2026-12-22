@@ -181,4 +181,9 @@ namespace MundaneMatters::SkyrimNet
 			return fallback;
 		}
 	}
+
+	std::string ConfigText(const char* path, const char* fallback)
+	{
+		return ConfigValue(path).value_or(fallback);
+	}
 }

@@ -128,11 +128,11 @@
 	<div class="title" id="title">Offer</div>
 	<div class="npc" id="npc"></div>
 	<div class="detail" id="detail"></div>
-	<div class="price" id="priceRow"><span id="price">0</span><small>gold</small></div>
+	<div class="price" id="priceRow"><span id="price">0</span><small id="priceUnit">gold</small></div>
 	<div class="purse" id="purse"></div>
 	<div id="picker">
 		<div id="list" role="listbox" aria-label="Your items"></div>
-		<div class="qty"><label for="qty">How many</label> <input id="qty" type="number" min="1" value="1"> <span id="qtyMax"></span></div>
+		<div class="qty"><label for="qty" id="qtyLabel">How many</label> <input id="qty" type="number" min="1" value="1"> <span id="qtyMax"></span></div>
 		<div class="hint" id="hint">Click an item, then Give.</div>
 	</div>
 	<div class="timer" id="timer"><i id="bar"></i></div>
@@ -146,6 +146,8 @@
 	const $ = (id) => document.getElementById(id);
 	let open = false;
 	let ticket = 0;
+	let words = {};
+	const word = (english) => words[english] || english;  // in the language the plugin shows
 	let timed = true;
 	let deadline = 0;
 	let duration = 15000;
@@ -183,7 +185,7 @@
 		btn.setAttribute("aria-selected", "true");
 		$("qty").max = item.count;
 		$("qty").value = 1;  // a new pick starts at one
-		$("qtyMax").textContent = "of " + item.count;
+		$("qtyMax").textContent = word("of") + " " + item.count;
 		$("hint").textContent = chosen + item.name;
 		$("accept").disabled = false;
 		$("alt").disabled = false;
@@ -197,10 +199,10 @@
 			b.setAttribute("role", "option");
 			b.setAttribute("aria-selected", "false");
 			const name = document.createElement("span");
-			name.textContent = it.name + (it.count > 1 ? "  (x" + it.count + ")" : "") + (it.equipped ? "  (equipped)" : "");
+			name.textContent = it.name + (it.count > 1 ? "  (x" + it.count + ")" : "") + (it.equipped ? "  " + word("(equipped)") : "");
 			const meta = document.createElement("span");
 			meta.className = "meta";
-			meta.textContent = it.note ? it.note : it.id === "F" || !(it.value > 0) ? "" : it.value + " gold";
+			meta.textContent = it.note ? it.note : it.id === "F" || !(it.value > 0) ? "" : it.value + " " + word("gold");
 			b.appendChild(name);
 			b.appendChild(meta);
 			b.addEventListener("click", () => select(it, b));
@@ -210,6 +212,9 @@
 
 	window.mundaneMattersShow = function (o) {
 		ticket = o.ticket;
+		words = o.words || {};
+		$("priceUnit").textContent = word("gold");
+		$("qtyLabel").textContent = word("How many");
 		$("title").textContent = o.title || "Offer";
 		$("npc").textContent = o.npc || "";
 		$("detail").textContent = o.detail || "";
@@ -230,7 +235,7 @@
 			$("alt").disabled = true;  // needs a choice first
 			$("qty").value = 1;
 			$("qtyMax").textContent = "";
-			$("hint").textContent = o.hint || "Click an item, then Give.";
+			$("hint").textContent = o.hint || word("Click an item, then Give.");
 			$("list").scrollTop = 0;
 		}
 		// Keyboard hints only where keys work (yes/no popups).
@@ -242,7 +247,7 @@
 		$("price").textContent = o.price;
 		// Selling: the price is paid to the player, so their purse can't be short.
 		const short = paid && !o.receive && o.gold < o.price;
-		$("purse").textContent = o.receive ? "You receive this; you carry " + o.gold + " gold" : "You carry " + o.gold + " gold";
+		$("purse").textContent = word(o.receive ? "You receive this; you carry {} gold" : "You carry {} gold").replace("{}", o.gold);
 		$("purse").classList.toggle("short", short);
 		$("accept").disabled = short || picking;  // a picker needs a choice first
 		// No timer (gifts): it waits for the player.

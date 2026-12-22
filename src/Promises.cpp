@@ -883,7 +883,7 @@ namespace MundaneMatters::Promises
 		{
 			const std::string player = Game::Player()->GetName();
 			logger::info("gift: {} gave {} {} (worth {})", player, Game::NameOf(npc), what, value);
-			Game::Notify(std::format("You gave {} {}.", Game::NameOf(npc), what));
+			Game::Notify(std::format("You gave {} to {}.", what, Game::NameOf(npc)));
 			if (!alreadySpoke) {
 				Game::Narrate(std::format("{} gave {} {}.", player, Game::NameOf(npc), what), npc);
 			} else {

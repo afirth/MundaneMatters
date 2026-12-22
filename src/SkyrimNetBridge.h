@@ -38,4 +38,5 @@ namespace MundaneMatters::SkyrimNet
 	// Values from SkyrimNet's settings page for MundaneMatters (config/plugins/MundaneMatters/manifest.yaml).
 	bool ConfigBool(const char* path, bool fallback);
 	float ConfigFloat(const char* path, float fallback);
+	std::string ConfigText(const char* path, const char* fallback);
 }

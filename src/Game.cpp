@@ -1,6 +1,7 @@
 #include "Game.h"
 
 #include "Papyrus.h"
+#include "Shown.h"
 #include "SkyrimNetBridge.h"
 
 namespace MundaneMatters::Game
@@ -62,8 +63,9 @@ namespace MundaneMatters::Game
 		return own;
 	}
 
-	void Notify(const std::string& msg)
+	void Notify(const std::string& english)
 	{
+		const std::string msg = Shown::Text(english);
 		SKSE::GetTaskInterface()->AddTask([msg] {
 			Papyrus::CallStatic("Debug", "Notification", nullptr, RE::BSFixedString("MM_" + msg));
 		});
@@ -150,8 +152,9 @@ namespace MundaneMatters::Game
 		return std::ranges::any_of(g_ownLines, [&](const auto& e) { return e.first == text; });
 	}
 
-	void Say(const std::string& line, RE::Actor* npc, bool respond)
+	void Say(const std::string& english, RE::Actor* npc, bool respond)
 	{
+		const std::string line = Shown::Text(english);
 		if (!npc || line.empty()) {
 			return;
 		}

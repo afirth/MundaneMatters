@@ -5,7 +5,8 @@ set -e
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+python3 "$root/tests/phrases/shown.py" "$root"
 python3 "$root/tests/phrases/checks.py" "$root" "$out/checks.inl" "$out/english.txt"
 "${CXX:-g++}" -std=c++23 -O1 -pthread -I "$out" -I "$root/src" ${JSON_INCLUDE:+-I "$JSON_INCLUDE"} \
-	-include "$root/tests/phrases/pch.h" "$root/src/Phrases.cpp" "$root/tests/phrases/phrases_test.cpp" -o "$out/phrases_test"
+	-include "$root/tests/phrases/pch.h" "$root/src/Phrases.cpp" "$root/src/Shown.cpp" "$root/tests/phrases/phrases_test.cpp" -o "$out/phrases_test"
 "$out/phrases_test" "$root/data/SKSE/Plugins/MundaneMatters/lang" "$out/english.txt"

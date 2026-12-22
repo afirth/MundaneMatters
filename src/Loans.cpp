@@ -341,7 +341,7 @@ namespace MundaneMatters::Loans
 			}
 		}
 		const auto what = Promises::Counted(item->GetName(), n);
-		Game::Notify(std::format("You lent {} {}", Game::NameOf(npc), what));
+		Game::Notify(std::format("You lent {} to {}", what, Game::NameOf(npc)));
 		SkyrimNet::AddMemory(npc->GetFormID(), std::format("{} lent {} their {}, to give back when asked.", PlayerName(), Game::NameOf(npc), what), 0.4f);
 		logger::info("loans: {} lent {} {}", PlayerName(), Game::NameOf(npc), what);
 	}

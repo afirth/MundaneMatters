@@ -1,6 +1,7 @@
 // src/Confirm.cpp against a fake Magelight: what must never happen is something handed over or paid
 // for without exactly one yes. Run: tests/popup/run.sh
 #include "Confirm.h"
+#include "Shown.h"
 #include "Game.h"
 #include "MagelightUI_API.h"
 #include "SkyrimNetBridge.h"
@@ -189,8 +190,11 @@ int main()
 	PumpFor(50ms);
 	Expect(a->last == Choice::kAccept && Confirm::LastPick() == std::pair<RE::FormID, std::int32_t>{ 0x1F, 3 }, "picker: item and amount");
 
+	Shown::Add("German", { { "Buy", "Kaufen" }, { "How many", "Wie viele" } });
+	Shown::Follow([] { return std::string("German"); });
 	a = Ask("Buy");
-	Open();
+	Expect(Open() && g_script.contains("\"title\":\"Kaufen\"") && g_script.contains("\"How many\":\"Wie viele\""), "in the game's language");
+	Shown::Follow(nullptr);
 	PumpFor(30ms);
 	g_api.ReleaseUIMode(3);
 	PumpFor(50ms);

@@ -1,5 +1,7 @@
 #include "Phrases.h"
 
+#include "Shown.h"
+
 #include <fstream>
 #include <sstream>
 
@@ -466,6 +468,9 @@ namespace MundaneMatters::Phrases
 					auto& list = l.byWord[p.parts.front().text];
 					list.push_back(std::move(p));
 				}
+			}
+			if (j.contains("shown")) {
+				Shown::Add(l.name, j.at("shown").get<std::map<std::string, std::string>>());
 			}
 		} catch (...) {
 			std::swap(g_letters, letters);

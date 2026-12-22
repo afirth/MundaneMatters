@@ -18,6 +18,7 @@
 #include "Rest.h"
 #include "Safekeeping.h"
 #include "Trust.h"
+#include "Shown.h"
 #include "SkyrimNetBridge.h"
 #include "TurnPipeline.h"
 
@@ -34,6 +35,14 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			MundaneMatters::Game::NoteMainThread();
 			MundaneMatters::Phrases::Load(MundaneMatters::Confirm::DataFolder() / L"SKSE" / L"Plugins" / L"MundaneMatters" / L"lang");
+			MundaneMatters::Shown::Follow([] {
+				static const std::string game = [] {
+					const auto* s = RE::GetINISetting("sLanguage:General");
+					return std::string(s && s->GetType() == RE::Setting::Type::kString && s->GetString() ? s->GetString() : "");
+				}();
+				const auto wanted = MundaneMatters::SkyrimNet::ConfigText("text.language", "auto");
+				return _stricmp(wanted.c_str(), "auto") == 0 ? game : wanted;
+			});
 			// SkyrimNet registers its exports during its own load; kDataLoaded is the documented hook.
 			if (MundaneMatters::SkyrimNet::Init()) {
 				MundaneMatters::TurnPipeline::Install();

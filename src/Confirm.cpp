@@ -9,6 +9,7 @@
 #include "MagelightUI_API.h"
 #include "Papyrus.h"
 #include "PrismaUI_API.h"
+#include "Shown.h"
 #include "SkyrimNetBridge.h"
 
 namespace MundaneMatters::Confirm
@@ -355,7 +356,7 @@ namespace MundaneMatters::Confirm
 			return ui->GameIsPaused() || std::ranges::any_of(kMenus, [ui](std::string_view m) { return ui->IsMenuOpen(m); });
 		}
 
-		struct Shown
+		struct Pending
 		{
 			std::uint64_t ticket = 0;
 			std::string script;
@@ -365,10 +366,10 @@ namespace MundaneMatters::Confirm
 			Clock::time_point giveUp;  // busy until then: it expires unanswered
 		};
 
-		void WaitThenDisplay(Shown s, Clock::duration first);
+		void WaitThenDisplay(Pending s, Clock::duration first);
 
 		// Game thread.
-		void Display(const Shown& s)
+		void Display(const Pending& s)
 		{
 			const auto ticket = s.ticket;
 			const auto seconds = s.seconds;
@@ -415,7 +416,7 @@ namespace MundaneMatters::Confirm
 
 		// Busy (typing in the chat box, a menu, a loading screen): the popup waits, its timer not yet
 		// started, until the player is free. Up to a minute; then it expires unanswered.
-		void WaitThenDisplay(Shown s, Clock::duration first)
+		void WaitThenDisplay(Pending s, Clock::duration first)
 		{
 			std::thread([s = std::move(s), first] {
 				std::this_thread::sleep_for(first);
@@ -635,30 +636,35 @@ namespace MundaneMatters::Confirm
 		}
 		const bool silentAlt = offer.pick.empty() && offer.altLabel.empty() && offer.silentRefuse;
 
+		using MundaneMatters::Shown::Text;
 		json data{
 			{ "ticket", ticket },
-			{ "title", offer.title },
-			{ "npc", offer.npc },
-			{ "detail", offer.detail },
+			{ "title", Text(offer.title) },
+			{ "npc", Text(offer.npc) },
+			{ "detail", Text(offer.detail) },
 			{ "price", offer.price },
 			{ "gold", offer.playerGold },
 			{ "seconds", offer.seconds },
 			{ "showPrice", offer.showPrice },
 			{ "receive", offer.receive },
-			{ "hint", offer.hint },
-			{ "accept", offer.acceptLabel.empty() ? "Accept" : offer.acceptLabel },
-			{ "decline", offer.declineLabel.empty() ? "Decline" : offer.declineLabel },
-			{ "alt", silentAlt ? std::string("Refuse silently") : offer.altLabel },
-			{ "chosen", offer.chosenText.empty() ? "Giving: " : offer.chosenText },
-			{ "items", json::array() }
+			{ "hint", Text(offer.hint) },
+			{ "accept", Text(offer.acceptLabel.empty() ? "Accept" : offer.acceptLabel) },
+			{ "decline", Text(offer.declineLabel.empty() ? "Decline" : offer.declineLabel) },
+			{ "alt", Text(silentAlt ? "Refuse silently" : offer.altLabel) },
+			{ "chosen", Text(offer.chosenText.empty() ? "Giving: " : offer.chosenText) },
+			{ "items", json::array() },
+			{ "words", json::object() }  // the page's own words, by their English
 		};
-		for (auto& it : offer.pick) {
-			data["items"].push_back({ { "id", std::format("{:X}", it.id) }, { "name", it.name }, { "count", it.count },
-				{ "value", it.value }, { "equipped", it.equipped }, { "note", it.note } });
+		for (auto* w : { "Click an item, then Give.", "How many", "of", "gold", "(equipped)", "You carry {} gold", "You receive this; you carry {} gold" }) {
+			data["words"][w] = Text(w);
 		}
-		Shown shown;
+		for (auto& it : offer.pick) {
+			data["items"].push_back({ { "id", std::format("{:X}", it.id) }, { "name", Text(it.name) }, { "count", it.count },
+				{ "value", it.value }, { "equipped", it.equipped }, { "note", Text(it.note) } });
+		}
+		Pending shown;
 		shown.ticket = ticket;
-		shown.script = std::format("mundaneMattersShow({})", data.dump());
+		shown.script = std::format("mundaneMattersShow({})", data.dump(-1, ' ', false, json::error_handler_t::replace));
 		shown.seconds = offer.seconds;
 		shown.sameAs = offer.sameAs;
 		shown.title = offer.title;
