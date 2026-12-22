@@ -8,6 +8,7 @@
 
 ### Fixed
 - An answer only counts for the popup it was given to, once.
+- The Promises popup opens again after a save is loaded while it was up.
 
 ## [0.2.1] - 2026-10-17
 

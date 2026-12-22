@@ -1112,10 +1112,7 @@ namespace MundaneMatters::Pledges
 
 	void ManageBook()
 	{
-		static std::atomic_bool open{ false };
-		if (open) {
-			return;  // the popup is up already (the key pressed again)
-		}
+		// The key pressed again while it is up: Confirm::Ask doesn't open it twice.
 		Confirm::Offer offer;
 		offer.title = "Promises";
 		offer.npc = "Your word";
@@ -1144,9 +1141,7 @@ namespace MundaneMatters::Pledges
 			Game::Notify("No open promises.");
 			return;
 		}
-		open = true;
 		const bool shown = Confirm::Ask(offer, [](Confirm::Choice c) {
-			open = false;
 			if (c != Confirm::Choice::kAccept && c != Confirm::Choice::kAlt) {
 				return;
 			}
@@ -1167,7 +1162,6 @@ namespace MundaneMatters::Pledges
 			logger::info("pledge: dissolved from the book: {} ({})", it->npcName, WhatOf(*it));
 		});
 		if (!shown) {
-			open = false;
 			Game::Notify("Promises: the popup needs Magelight.");
 		}
 	}

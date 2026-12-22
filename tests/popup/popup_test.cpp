@@ -16,7 +16,8 @@ namespace
 	std::deque<std::function<void()>> g_tasks;
 	bool g_present = false, g_allow = false, g_busy = false;
 	Result g_uiMode = Result::Ok;
-	bool g_uiHeld = false, g_visible = false;
+	bool g_uiHeld = false, g_visible = false, g_refuse = false;
+	int g_stolen = 0;
 	std::string g_script;
 	int g_notices = 0, g_failed = 0;
 	EventFn g_event = nullptr;
@@ -125,7 +126,15 @@ int main()
 	g_api.IsUIModeActive = [] { return g_busy || g_uiHeld; };
 	g_api.ShowView = [](ViewId, bool on) { g_visible = on; };
 	g_api.InvokeJS = [](ViewId, const char* s) { g_script = s; };
-	g_api.RequestUIMode = [](ViewId, std::uint32_t) {
+	g_api.RequestUIMode = [](ViewId, std::uint32_t flags) {
+		if (g_stolen > 0) {  // another page takes the keyboard between the look and the request
+			--g_stolen;
+			return flags & kUIModeFlagQueue ? Result::Ok : Result::Busy;
+		}
+		if (g_refuse) {
+			Send(Event::UIModeRefused);
+			return Result::Ok;
+		}
 		if (g_uiMode == Result::Ok) {
 			g_uiHeld = true;
 			Send(Event::UIModeEntered);
@@ -186,10 +195,23 @@ int main()
 	g_api.ReleaseUIMode(3);
 	PumpFor(50ms);
 	Expect(a->calls == 1 && a->last == Choice::kTimeout, "closed from outside: a no");
+	Expect(g_notices == 1, "and no note about it");
+
+	g_stolen = 1;
+	a = Ask("Buy");
+	Expect(PumpUntil([] { return g_stolen == 0; }) && !g_visible && !g_uiHeld, "chat opened at the last moment: nothing shown, nothing queued");
+	Expect(Open() && a->calls == 0, "asked again once the keyboard is free");
+	Answer(Ticket() + "|decline");
+	PumpFor(50ms);
+
+	g_refuse = true;
+	a = Ask("Buy");
+	Expect(PumpUntil([&] { return a->calls > 0; }) && a->last == Choice::kTimeout && !g_visible && g_notices == 2, "refused after asking: a no, with a note");
+	g_refuse = false;
 
 	g_uiMode = Result::Denied;
 	a = Ask("Buy");
-	Expect(PumpUntil([&] { return a->calls > 0; }) && a->last == Choice::kTimeout && !g_visible, "keyboard refused: a no, nothing left on screen");
+	Expect(PumpUntil([&] { return a->calls > 0; }) && a->last == Choice::kTimeout && !g_visible && g_notices == 3, "keyboard denied: a no, with a note");
 	g_uiMode = Result::Ok;
 
 	g_busy = true;
@@ -209,7 +231,7 @@ int main()
 	Open();
 	Send(Event::ViewLoadFailed);
 	PumpFor(50ms);
-	Expect(a->calls == 1 && a->last == Choice::kTimeout, "page failed to load: a no");
+	Expect(a->calls == 1 && a->last == Choice::kTimeout && g_notices == 4, "page failed to load: a no, with a note");
 	Expect(Confirm::Check(true, "Buy") == Gate::kStop, "and the next one stops");
 	Send(Event::ViewDomReady);
 	Pump();

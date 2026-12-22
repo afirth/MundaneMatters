@@ -258,17 +258,23 @@ namespace MundaneMatters::Confirm
 		}
 
 		// The open popup can't be answered any more: a no, with nothing said in the player's name.
-		void GiveUp(const char* why)
+		// tell: the player gets a note (not when they closed it themselves).
+		void GiveUp(const char* why, bool tell = true)
 		{
 			std::uint64_t ticket;
+			std::string title;
 			{
 				std::scoped_lock l(g_lock);
 				if (!g_done) {
 					return;
 				}
 				ticket = g_ticket;
+				title = g_openKey.substr(0, g_openKey.find('|'));
 			}
 			logger::warn("confirm popup: {}; counts as unanswered", why);
+			if (tell) {
+				Game::Notify(std::format("{}: not done, the popup couldn't be shown.", title));
+			}
 			Finish(ticket, Choice::kTimeout);
 		}
 
@@ -312,7 +318,7 @@ namespace MundaneMatters::Confirm
 						break;
 					}
 				}
-				GiveUp("closed from outside (Magelight's toggle key, or a load)");
+				GiveUp("closed from outside (Magelight's toggle key, or a load)", false);
 				break;
 			default:
 				break;
@@ -351,8 +357,23 @@ namespace MundaneMatters::Confirm
 			return ui->GameIsPaused() || std::ranges::any_of(kMenus, [ui](std::string_view m) { return ui->IsMenuOpen(m); });
 		}
 
-		void Display(std::uint64_t ticket, const std::string& script, std::int32_t seconds)
+		struct Shown
 		{
+			std::uint64_t ticket = 0;
+			std::string script;
+			std::int32_t seconds = 0;
+			std::vector<std::string> sameAs;
+			std::string title;
+			Clock::time_point giveUp;  // busy until then: it expires unanswered
+		};
+
+		void WaitThenDisplay(Shown s, Clock::duration first);
+
+		// Game thread.
+		void Display(const Shown& s)
+		{
+			const auto ticket = s.ticket;
+			const auto seconds = s.seconds;
 			{
 				std::scoped_lock l(g_lock);
 				if (!g_done || ticket != g_ticket) {
@@ -360,13 +381,20 @@ namespace MundaneMatters::Confirm
 				}
 				g_shown = ticket;
 			}
-			g_ui->InvokeJS(g_view, script.c_str());
-			g_ui->ShowView(g_view, true);
-			// Another page took the keyboard since the last look: queued, the popup gets it next.
-			if (g_ui->RequestUIMode(g_view, MAGELIGHT_API::kUIModeFlagQueue) != MAGELIGHT_API::Result::Ok) {
+			// Looked at again right here, and the keyboard asked for before anything shows: a chat box opened
+			// since the last look keeps its keys, and the popup goes back to waiting. Never queued for the
+			// keyboard: it would come the moment the chat closes, under a key meant for something else.
+			const auto got = PlayerBusy() ? MAGELIGHT_API::Result::Busy : g_ui->RequestUIMode(g_view, MAGELIGHT_API::kUIModeFlagNone);
+			if (got == MAGELIGHT_API::Result::Busy) {
+				WaitThenDisplay(s, 300ms);
+				return;
+			}
+			if (got != MAGELIGHT_API::Result::Ok) {
 				GiveUp(g_ui->GetLastErrorMessage(g_mod));
 				return;
 			}
+			g_ui->InvokeJS(g_view, s.script.c_str());
+			g_ui->ShowView(g_view, true);
 			if (seconds <= 0) {
 				return;  // no timer: only the player closes it
 			}
@@ -374,6 +402,45 @@ namespace MundaneMatters::Confirm
 			std::thread([ticket, seconds] {
 				std::this_thread::sleep_for(std::chrono::seconds(seconds + 3));
 				Finish(ticket, Choice::kTimeout);
+			}).detach();
+		}
+
+		// Busy (typing in the chat box, a menu, a loading screen): the popup waits, its timer not yet
+		// started, until the player is free. Up to a minute; then it expires unanswered.
+		void WaitThenDisplay(Shown s, Clock::duration first)
+		{
+			std::thread([s = std::move(s), first] {
+				std::this_thread::sleep_for(first);
+				for (;;) {
+					// SeverActions asked the same thing meanwhile: the player answers that one.
+					if (const auto other = OtherAsked(s.sameAs); !other.empty()) {
+						logger::info("confirm popup: '{}' stood down; SeverActions' {} popup asked this already", s.title, other);
+						Finish(s.ticket, Choice::kTimeout);
+						return;
+					}
+					auto busy = std::make_shared<std::atomic_int>(-1);
+					SKSE::GetTaskInterface()->AddTask([busy] { *busy = PlayerBusy() || OtherUpNow() ? 1 : 0; });
+					for (int i = 0; i < 100 && *busy < 0; ++i) {
+						std::this_thread::sleep_for(20ms);
+					}
+					Watch(2s);
+					{
+						std::scoped_lock l(g_lock);
+						if (!g_done || s.ticket != g_ticket) {
+							return;  // answered or replaced meanwhile
+						}
+					}
+					if (*busy == 0) {
+						break;
+					}
+					if (Clock::now() > s.giveUp) {
+						logger::info("confirm popup: the player stayed busy, expired unanswered");
+						Finish(s.ticket, Choice::kTimeout);
+						return;
+					}
+					std::this_thread::sleep_for(300ms);
+				}
+				SKSE::GetTaskInterface()->AddTask([s] { Display(s); });
 			}).detach();
 		}
 	}
@@ -435,9 +502,14 @@ namespace MundaneMatters::Confirm
 			logger::info("confirm popup: '{}' goes ahead without its popup (unavailable; allowed in the settings)", title);
 			return Gate::kGo;
 		}
+		NoteMissing(title);
+		return Gate::kStop;
+	}
+
+	void NoteMissing(const std::string& title)
+	{
 		logger::warn("confirm popup: '{}' not done, its popup is unavailable", title);
 		Game::Notify(std::format("{}: not done, the popup needs Magelight.", title));
-		return Gate::kStop;
 	}
 
 	std::pair<RE::FormID, std::int32_t> LastPick()
@@ -569,48 +641,16 @@ namespace MundaneMatters::Confirm
 			data["items"].push_back({ { "id", std::format("{:X}", it.id) }, { "name", it.name }, { "count", it.count },
 				{ "value", it.value }, { "equipped", it.equipped }, { "note", it.note } });
 		}
-		const auto script = std::format("mundaneMattersShow({})", data.dump());
-		const auto seconds = offer.seconds;
-		const auto sameAs = offer.sameAs;
-		const auto what = offer.title;
+		Shown shown;
+		shown.ticket = ticket;
+		shown.script = std::format("mundaneMattersShow({})", data.dump());
+		shown.seconds = offer.seconds;
+		shown.sameAs = offer.sameAs;
+		shown.title = offer.title;
+		shown.giveUp = Clock::now() + 60s;
 		Watch(5s);
-		// Busy (typing in the chat box, a menu, a loading screen): the popup waits, its timer not yet
-		// started, until the player is free. Up to a minute; then it expires unanswered.
-		std::thread([ticket, script, seconds, sameAs, what] {
-			const auto giveUp = std::chrono::steady_clock::now() + 60s;
-			// A first look at SeverActions' popups before showing anything.
-			std::this_thread::sleep_for(700ms);
-			for (;;) {
-				// SeverActions asked the same thing meanwhile: the player answers that one.
-				if (const auto other = OtherAsked(sameAs); !other.empty()) {
-					logger::info("confirm popup: '{}' stood down; SeverActions' {} popup asked this already", what, other);
-					Finish(ticket, Choice::kTimeout);
-					return;
-				}
-				auto busy = std::make_shared<std::atomic_int>(-1);
-				SKSE::GetTaskInterface()->AddTask([busy] { *busy = PlayerBusy() || OtherUpNow() ? 1 : 0; });
-				for (int i = 0; i < 100 && *busy < 0; ++i) {
-					std::this_thread::sleep_for(20ms);
-				}
-				Watch(2s);
-				{
-					std::scoped_lock l(g_lock);
-					if (!g_done || ticket != g_ticket) {
-						return;  // answered or replaced meanwhile
-					}
-				}
-				if (*busy == 0) {
-					break;
-				}
-				if (std::chrono::steady_clock::now() > giveUp) {
-					logger::info("confirm popup: the player stayed busy, expired unanswered");
-					Finish(ticket, Choice::kTimeout);
-					return;
-				}
-				std::this_thread::sleep_for(300ms);
-			}
-			SKSE::GetTaskInterface()->AddTask([ticket, script, seconds] { Display(ticket, script, seconds); });
-		}).detach();
+		// A first look at SeverActions' popups before showing anything.
+		WaitThenDisplay(std::move(shown), 700ms);
 		return true;
 	}
 }

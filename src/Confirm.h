@@ -62,6 +62,9 @@ namespace MundaneMatters::Confirm
 	// wanted: this confirmation's own switch. title: what it is about, for the notice ("Buy").
 	Gate Check(bool wanted, const std::string& title);
 
+	// The notice alone, for a picker that has nothing to go ahead with.
+	void NoteMissing(const std::string& title);
+
 	// Game thread. Shows the popup; `done(choice)` runs on the game thread once the player
 	// answers or the timer runs out. While another popup is open it waits its turn (up to 3
 	// queued). False only when the popup is unavailable or the queue is full.

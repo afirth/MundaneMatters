@@ -698,7 +698,11 @@ namespace MundaneMatters::Care
 		if (offer.pick.size() > 40) {
 			offer.pick.resize(40);
 		}
-		if (offer.pick.empty() || !Confirm::Available()) {
+		if (!offer.pick.empty() && !Confirm::Available()) {
+			Confirm::NoteMissing(offer.title);
+			return true;
+		}
+		if (offer.pick.empty()) {
 			Game::Narrate(std::format("{} waited for {} to show which piece they meant.", name, PlayerName()), npc);
 			return true;
 		}

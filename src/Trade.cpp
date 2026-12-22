@@ -311,7 +311,11 @@ namespace MundaneMatters::Trade
 					break;
 				}
 			}
-			if (offer.pick.empty() || !Confirm::Available()) {
+			if (!offer.pick.empty() && !Confirm::Available()) {
+				Confirm::NoteMissing(offer.title);
+				return;
+			}
+			if (offer.pick.empty()) {
 				Game::Narrate(std::format("{} couldn't make out which one {} meant.", Game::NameOf(npc), PlayerName()), npc);
 				return;
 			}
