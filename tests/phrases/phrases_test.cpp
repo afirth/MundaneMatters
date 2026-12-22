@@ -278,11 +278,15 @@ int main(int argc, char** argv)
 	// A "nicht" anywhere in it takes the promise back; asking isn't promising.
 	for (auto* line : { "Ich komme morgen nicht wieder.", "Ich gebe dir kein Gold.", "Ich bringe dir morgen keinen Met.", "Ich helfe dir nicht.", "Mach ich nicht.",
 			 "Ich verspreche es nicht.", "Nein, ich bringe ihn dir nicht.", "Ich zahle dir nichts.", "Ich werde dir das Gold nicht geben.", "Natürlich nicht.",
-			 "Bringe ich dir morgen Met?", "Ich bringe es dir nie.", "Das mache ich nicht." }) {
+			 "Bringe ich dir morgen Met?", "Ich bringe es dir nie.", "Das mache ich nicht.",
+			 "Ich helfe dir jetzt nicht.", "Ich bringe dir den Met heute nicht.", "Ich komme lieber nicht.", "Das mache ich lieber nicht.", "Ich bringe dir auf keinen Fall Met.",
+			 "Ich gebe dir unter keinen Umständen Gold.", "Auf keinen Fall gebe ich dir Gold.", "Ich folge dir jetzt nicht.", "Ich komme heute Abend nicht.", "Natürlich komme ich nicht.",
+			 "Ich bringe dir niemals Met.", "Ich will dir nicht helfen.", "Ich kann dir den Met nicht bringen." }) {
 		Expect(!Pledges::Commits(line) && !Pledges::StrongCommit(line) && !Pledges::Oath(line), std::format("no promise: \"{}\" ({})", line, Phrases::English(line)));
 	}
 	for (auto* line : { "Ich bringe dir morgen Met, keine Sorge.", "Ich bringe dir morgen Met und vergesse es nicht.", "Ich komme morgen wieder, nicht wahr?",
-			 "Ich verspreche, dass ich dich nicht verlasse.", "Nein, ich vergesse es nicht. Ich bringe dir den Met morgen.", "Warum nicht? Ich mache das." }) {
+			 "Ich verspreche, dass ich dich nicht verlasse.", "Nein, ich vergesse es nicht. Ich bringe dir den Met morgen.", "Ich helfe dir wenn du nicht lügst.", "Mach dir keine Sorgen ich bringe dir Met.",
+			 "Ich bringe dir morgen Met und was gibst du mir dafür?", "Ich zahle dir nicht fünfzig sondern hundert Gold.", "Ich bringe dir nicht nur Met.", "Ich komme nicht zu spät.", "Warum nicht? Ich mache das." }) {
 		Expect(Pledges::Commits(line), std::format("still a promise: \"{}\" ({})", line, Phrases::English(line)));
 	}
 	Expect(Pledges::Unsure("Falls ich es schaffe, bringe ich dir Met."), "a promise with an if");
@@ -291,6 +295,22 @@ int main(int argc, char** argv)
 		"Komm schnell, sonst wird die Suppe kalt.", "Ich schneide dir ein Stück Brot ab.", "Ich bringe dich um die Ecke zum Markt." });
 	All("threat", VanillaLines::Threatens, true, { "Gib mir das Gold, sonst setzt es was!", "Ich bringe dich um!", "Her damit, sonst bringe ich dich um!" });
 	All("rough", Pledges::IsRough, false, { "Sonst noch etwas?", "Wer sonst?", "Ich nehme das Brot, sonst nichts." });
+	for (auto* line : { "Natürlich habe ich nichts dagegen.", "Natürlich vergesse ich dich nicht.", "Klar macht mir das nichts aus." }) {
+		Expect(!TurnPipeline::PlayerSaidNo(line), std::format("not a refusal: \"{}\" ({})", line, Phrases::English(line)));
+	}
+	Expect(TurnPipeline::PlayerSaidNo("Natürlich nicht."), "of course not");
+	Expect(!Pledges::Withdraws("Ich verspreche dir nie zu lügen.") && !Pledges::Withdraws("Ich verspreche nichts zu sagen."), "a vow not to is no taking back");
+	Expect(Phrases::English("Das ist nicht wahr.") == "that is not true.", "not true");
+	for (auto* line : { "Gib acht auf dich.", "Der alte Elf ist müde.", "Elf, gib mir Gold." }) {
+		Expect(Phrases::English(line).find_first_of("0123456789") == std::string::npos, std::format("no amount: {}", line));
+	}
+	{
+		std::string many;
+		for (int i = 0; i < 11; ++i) {
+			many += "hundert ";
+		}
+		Expect(JsonUtil::ParseNumber(many).value_or(-1) > 0, "a senseless amount stays an amount");
+	}
 	// One thing isn't another because it ends alike.
 	Expect(score("sweet roll", "Troll Fat") == 0 && score("Sweet Roll", "Blank Scroll") == 0 && score("Met", "Iron Helmet") == 0 && score("Wert", "Eisenschwert") == 0 &&
 			   score("Wein", "Schwein") == 0 && score("Schwert", "Eisenschwert") > 0 && score("Suppe", "Kohlsuppe") > 0, "names that only end alike");
